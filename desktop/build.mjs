@@ -142,7 +142,9 @@ function bundle(binDir, icns) {
     fs.cpSync(path.join(APP, dir), path.join(appDir, dir), { recursive: true });
   }
   fs.mkdirSync(path.join(appDir, 'desktop'), { recursive: true });
-  for (const file of ['main.js', 'preload.js']) {
+  // every module in desktop/, not a list: a hand-kept list is how usb.js shipped missing
+  // and the app died on launch with "Cannot find module './usb'"
+  for (const file of fs.readdirSync(HERE).filter((f) => f.endsWith('.js'))) {
     fs.copyFileSync(path.join(HERE, file), path.join(appDir, 'desktop', file));
   }
   for (const file of ['package.json', 'LICENSE', 'THIRD_PARTY.md', 'README.md']) {

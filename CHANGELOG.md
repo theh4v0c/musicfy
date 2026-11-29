@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.13 — 2026-11-27
+
+- **The app opens again.** `desktop/build.mjs` copied a hand-written list of two files into
+  the bundle (`main.js`, `preload.js`). 0.8.12 added `desktop/usb.js` and did not add it to
+  that list, so every launch died with `Cannot find module './usb'`. The build now copies
+  every module in `desktop/`, so a new file cannot be forgotten again.
+
 ## 0.8.12 — 2026-11-27
 
 - **A set can be added to a MUSICFY drive without rewriting it.** The playlist menu has
