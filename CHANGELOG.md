@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.14 — 2026-11-27
+
+- **"Add to my USB stick" appears in client mode too.** The window that shows another
+  MUSICFY was created with no preload at all, so `window.musicfyDesktop` did not exist and
+  the menu item, gated on it, was never built. Client mode now gets a narrow preload with
+  two calls: add a set to a drive (the folder picker still makes the user choose it) and the
+  playing flag for power save. Nothing that can navigate, read a path or repoint the app.
+
 ## 0.8.13 — 2026-11-27
 
 - **The app opens again.** `desktop/build.mjs` copied a hand-written list of two files into

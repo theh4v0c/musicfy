@@ -361,7 +361,9 @@ function createWindow(withBridge = true) {
     title: 'MUSICFY',
     backgroundColor: '#0b0b0d',
     webPreferences: {
-      ...(withBridge ? { preload: path.join(__dirname, 'preload.js') } : {}),
+      // client mode keeps a narrow preload: the page belongs to another MUSICFY, but the
+      // stick is on this Mac, so "add to my USB stick" has to exist there too
+      preload: path.join(__dirname, withBridge ? 'preload.js' : 'preload-remote.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
