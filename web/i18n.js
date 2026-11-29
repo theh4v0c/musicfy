@@ -238,7 +238,8 @@
     'Good evening.': 'Boa noite.', 'Good night.': 'Boa madrugada.',
 
     'Could not save': 'Não foi possível salvar',
-    'Could not build the export': 'Não foi possível montar a exportação', 'Nothing changed': 'Nada mudou',
+    'Could not build the export': 'Não foi possível montar a exportação',
+    'Building the CDJ library… this takes a minute': 'Montando a biblioteca para CDJ… isso leva um minuto', 'Nothing changed': 'Nada mudou',
     'Checking for updates...': 'Procurando atualizações...',
     'Checking the tracklist…': 'Conferindo a lista de faixas…',
     'Downloading…': 'Baixando…', 'Queueing…': 'Enfileirando…', 'Still downloading': 'Ainda baixando',

@@ -524,7 +524,7 @@ $('ctx').addEventListener('click', async (e) => {
     } catch { toast('Could not release the lock', 4000); }
     return;
   }
-  if (act === 'tofile') { window.location.href = `/api/tracks/${t.id}/file`; return; }
+  if (act === 'tofile') { saveExport(`/api/tracks/${t.id}/file`); return; }
   if (act === 'cover') { uploadTrackCover(t.id); return; }
   if (act === 'dl') {
     fetch(`/api/tracks/${t.id}/download`, { method: 'POST' })
@@ -1127,10 +1127,10 @@ function openPlaylistMenu(p, x, y) {
       try { const r = await api(`/api/playlists/${encodeURIComponent(p.id)}/upgrade`, { method: 'POST' }); toast(r.queued ? `${r.queued} higher quality downloads queued` : 'No low-bitrate tracks to upgrade', 6000); if (r.queued) toast(`${r.queued} queued - see Downloads for progress`, 6000); } catch { toast('Could not queue upgrades', 4000); }
       return;
     }
-    if (act === 'pl-m3u') { window.location.href = `/api/playlists/${encodeURIComponent(p.id)}/export.m3u`; return; }
-    if (act === 'pl-rb') { window.location.href = `/api/playlists/${encodeURIComponent(p.id)}/export/rekordbox.xml`; return; }
-    if (act === 'pl-tr') { window.location.href = `/api/playlists/${encodeURIComponent(p.id)}/export/traktor.nml`; return; }
-    if (act === 'pl-usb') { window.location.href = `/api/playlists/${encodeURIComponent(p.id)}/export/pioneer.zip`; return; }
+    if (act === 'pl-m3u') { saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export.m3u`, `${p.name}.m3u`); return; }
+    if (act === 'pl-rb') { saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export/rekordbox.xml`, `${p.name}.xml`); return; }
+    if (act === 'pl-tr') { saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export/traktor.nml`, `${p.name}.nml`); return; }
+    if (act === 'pl-usb') { toast('Building the CDJ library… this takes a minute', 15000); saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export/pioneer.zip`, `${p.name} (CDJ USB).zip`); return; }
     if (act === 'pl-tags') {
       try {
         const dry = await api(`/api/playlists/${encodeURIComponent(p.id)}/tags?dryRun=1`, { method: 'POST' });
@@ -1144,7 +1144,7 @@ function openPlaylistMenu(p, x, y) {
       } catch { toast('Could not write tags', 4000); }
       return;
     }
-    if (act === 'pl-zip') { toast('Building the zip, this can take a minute', 6000); window.location.href = `/api/playlists/${encodeURIComponent(p.id)}/zip`; return; }
+    if (act === 'pl-zip') { toast('Building the zip, this can take a minute', 15000); saveExport(`/api/playlists/${encodeURIComponent(p.id)}/zip`, `${p.name}.zip`); return; }
     if (act === 'pl-rename') {
       const name = await uiPrompt(tr('Rename playlist:'), p.name); if (!name) return;
       await api(`/api/playlists/${encodeURIComponent(p.id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
@@ -2371,33 +2371,6 @@ async function renderDjExport() {
              </div>`}`;
       }
       const missingPrep = prepWork(p);
-      // An export is a file, not a page. Pointing the window at it replaced the app with
-      // whatever came back, and when the server refuses (nothing downloaded yet, or a zip
-      // that failed) that is a JSON body, which Chromium pretty-prints on a black page.
-      const saveExport = async (url, name) => {
-        try {
-          const r = await fetch(url, { credentials: 'same-origin' });
-          if (!r.ok) {
-            let msg = `Export failed (${r.status})`;
-            try { const j = await r.json(); msg = j.error || msg; } catch {}
-            toast(msg, 7000);
-            return;
-          }
-          const blob = await r.blob();
-          const cd = r.headers.get('content-disposition') || '';
-          const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
-          const plain = /filename="?([^";]+)"?/i.exec(cd);
-          let saved = name || 'MUSICFY.zip';
-          try { if (star) saved = decodeURIComponent(star[1]); else if (plain) saved = plain[1]; } catch {}
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = saved;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(a.href), 120000);
-        } catch { toast('Could not build the export', 6000); }
-      };
       const exportCrate = async (fmt) => {
         if (missingPrep && fmt !== 'usb' && !(await uiConfirm(`${missingPrep} ${tr(missingPrep === 1 ? 'track' : 'tracks')} ${tr('in')} "${p.name}" ${tr('have no cue data at the current analyser. Cues will be missing. Export anyway?')}`))) return;
         toast(fmt === 'usb' ? 'Building the CDJ library… this takes a minute' : 'Zipping the playlist…', 15000);
@@ -5290,6 +5263,34 @@ function applyLoudnessGain(t) {
   try { audio.volume = Math.max(0, Math.min(1, base * gain)); } catch {}
 }
 
+// An export is a file, not a page. Pointing the window at it replaced the app with
+// whatever came back, and a refusal (JSON) renders as a black page with a pretty-printed
+// error. Ask for it, report a refusal where the click was, and save a success.
+async function saveExport(url, name) {
+  try {
+    const r = await fetch(url, { credentials: 'same-origin' });
+    if (!r.ok) {
+      let msg = `Export failed (${r.status})`;
+      try { const j = await r.json(); msg = j.error || msg; } catch {}
+      toast(msg, 7000);
+      return;
+    }
+    const blob = await r.blob();
+    const cd = r.headers.get('content-disposition') || '';
+    const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+    const plain = /filename="?([^";]+)"?/i.exec(cd);
+    let saved = name || 'MUSICFY.zip';
+    try { if (star) saved = decodeURIComponent(star[1]); else if (plain) saved = plain[1]; } catch {}
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = saved;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 120000);
+  } catch { toast('Could not build the export', 6000); }
+}
+
 function bustCache() {
   for (const p of ['/api/tracks', '/api/playlists', '/api/recent', '/api/likes/full', '/api/stats']) {
     try { localStorage.removeItem(CACHE_PREFIX + p); } catch {}
@@ -7107,8 +7108,8 @@ function paletteActions() {
     const name = (state.playlists.find((p) => p.id === pid) || {}).name || '';
     acts.unshift({ label: `Play “${name}”`, hint: 'Playlist', run: () => playPlaylist(pid) });
     acts.unshift({ label: `Shuffle “${name}”`, hint: 'Playlist', run: () => playPlaylist(pid, true) });
-    acts.push({ label: 'Export this playlist for Rekordbox', hint: 'Download', run: () => { window.location.href = `/api/playlists/${encodeURIComponent(pid)}/export/rekordbox.xml`; } });
-    acts.push({ label: 'Export this playlist for Traktor', hint: 'Download', run: () => { window.location.href = `/api/playlists/${encodeURIComponent(pid)}/export/traktor.nml`; } });
+    acts.push({ label: 'Export this playlist for Rekordbox', hint: 'Download', run: () => { saveExport(`/api/playlists/${encodeURIComponent(pid)}/export/rekordbox.xml`, `${name}.xml`); } });
+    acts.push({ label: 'Export this playlist for Traktor', hint: 'Download', run: () => { saveExport(`/api/playlists/${encodeURIComponent(pid)}/export/traktor.nml`, `${name}.nml`); } });
   }
   acts.push({
     label: state.tier === 'dj' ? 'Switch to Listener mode' : 'Switch to DJ mode',

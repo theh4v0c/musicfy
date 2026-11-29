@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.10 — 2026-11-27
+
+- **Every export saves as a file.** The playlist ⋯ menu (M3U, Rekordbox XML, Traktor NML,
+  USB, zip), the track file action and the palette actions still set `location.href`, so any
+  error there would replace the app with a JSON page exactly like the USB button did. All of
+  them use the same save-as-file path now.
+
 ## 0.8.9 — 2026-11-27
 
 - **Exports work for playlists with a name outside ASCII.** The zip and XML routes put the
