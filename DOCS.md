@@ -569,6 +569,23 @@ Contents/<set>/<Artist - Title>.<ext>         the audio
 - ANLZ is big-endian: `PMAI` header then tagged sections; `PQTZ` carries the beat grid
   (beat in bar, BPM×100, time in ms). Written only when the track has a real beat grid.
 
+**A drive with every DJ set** (`/api/export/usb.zip`) — one `export.pdb`, one playlist node
+per crate, and a track that sits in two crates is copied once. The tree carries
+`MUSICFY-SETS.json`, the list of playlist ids that built it, in order.
+
+**Adding one set to a drive we wrote** (`/api/export/usb.zip?add=<id>&have=<ids>`) — the
+server rebuilds the whole database with the old sets plus the new one, but copies only the
+new audio: the rest is already on the drive at paths that do not change, and every analysis
+file travels so old sets keep their cues. The app (`desktop/usb.js`) picks the drive root,
+copies `export.pdb` to `export.pdb.bak-<date>`, extracts, and reads the manifest back to
+prove the set landed.
+
+A drive rekordbox manages is deliberately refused. It carries `exportLibrary.db`, which is
+encrypted and cannot be written, plus a `playlists3.sync` ledger per format with automatic
+sync on: writing `export.pdb` behind that leaves three databases disagreeing and rekordbox
+reconciles the drive on its next sync. The player also reads one library, at the root, so a
+second tree in a subfolder plays only through FOLDER browsing, without cues.
+
 Verified with `rekordcrate` (the Rust parser Mixxx uses, `cargo install rekordcrate`):
 `dump-pdb` reads every table, every title, every `file_path`, the playlist tree and its
 entries without error. ANLZ verified with `pyrekordbox.anlz`: 193 beats at 129.2 BPM with
