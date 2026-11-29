@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.9 — 2026-11-27
+
+- **Exports work for playlists with a name outside ASCII.** The zip and XML routes put the
+  playlist name straight into `content-disposition`. A header is latin-1 only, so
+  "Jon Hopkins – Immunity" threw `ERR_INVALID_CHAR` and the route answered 500 for every
+  export; combined with the client navigating to the file, that is the black page with a
+  pretty-printed error. Names now travel as an ASCII fallback plus RFC 5987 `filename*`, the
+  same way a single track download already did.
+- The client saves the file under the real name (it prefers `filename*`), so the en dash and
+  accents survive to the download.
+
 ## 0.8.8 — 2026-11-27
 
 - **An export is a file, not a page.** The Rekordbox, Traktor and USB buttons set

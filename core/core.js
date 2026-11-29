@@ -2208,6 +2208,16 @@ function compressJson(body) {
 
 // A 5xx is our problem, not the client's: log the real reason, return a sentence. An
 // SQLite message or a full node path in a response is an information leak, not a service.
+// A header value is latin-1 only. A playlist called "Jon Hopkins – Immunity" or "Café"
+// threw ERR_INVALID_CHAR and the whole export 500'd, which the client then rendered as a
+// page. ASCII fallback for old clients, RFC 5987 for the real name.
+function attachment(name) {
+  const clean = String(name || 'export');
+  const ascii = clean.replace(/[^\x20-\x7E]+/g, '_').replace(/["\\]/g, '_');
+  const utf8 = encodeURIComponent(clean).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
+}
+
 const serverError = (res, e, where) => {
   console.error(`[error] ${where}:`, (e && e.message) || e);
   if (res.headersSent || res.writableEnded) { try { res.destroy(); } catch {} return res; }
@@ -5712,7 +5722,7 @@ const server = http.createServer(async (req, res) => {
       const name = ((pl && pl.name) || 'playlist').replace(/[\/:*?"<>|]+/g, '_').slice(0, 80);
       streamZip(res, tmpDir, zipPath, {
         'content-type': 'application/zip',
-        'content-disposition': `attachment; filename="${name}.zip"`,
+        'content-disposition': attachment(`${name}.zip`),
       });
       return;
     }
@@ -5734,7 +5744,7 @@ const server = http.createServer(async (req, res) => {
       const name = (pl ? pl.name : 'playlist').replace(/[^\w. -]+/g, '_');
       res.writeHead(200, {
         'content-type': 'audio/x-mpegurl; charset=utf-8',
-        'content-disposition': `attachment; filename="${name}.m3u"`,
+        'content-disposition': attachment(`${name}.m3u`),
         'cache-control': 'no-store',
       });
       return res.end(lines.join('\n'));
@@ -5746,7 +5756,7 @@ const server = http.createServer(async (req, res) => {
       const pid = decodeURIComponent(mRb[1]);
       const body = exporter.rekordboxXml(db, pid);
       const name = ((db.prepare('SELECT name FROM playlists WHERE id=?').get(pid) || {}).name || 'playlist').replace(/[^\w. -]+/g, '_').slice(0, 80);
-      res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'content-disposition': `attachment; filename="${name}.xml"`, 'cache-control': 'no-store' });
+      res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'content-disposition': attachment(`${name}.xml`), 'cache-control': 'no-store' });
       return res.end(body);
     }
     const mTr = u.pathname.match(/^\/api\/playlists\/([^/]+)\/export\/traktor\.nml$/);
@@ -5754,7 +5764,7 @@ const server = http.createServer(async (req, res) => {
       const pid = decodeURIComponent(mTr[1]);
       const body = exporter.traktorNml(db, pid);
       const name = ((db.prepare('SELECT name FROM playlists WHERE id=?').get(pid) || {}).name || 'playlist').replace(/[^\w. -]+/g, '_').slice(0, 80);
-      res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'content-disposition': `attachment; filename="${name}.nml"`, 'cache-control': 'no-store' });
+      res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'content-disposition': attachment(`${name}.nml`), 'cache-control': 'no-store' });
       return res.end(body);
     }
 
@@ -5786,7 +5796,7 @@ const server = http.createServer(async (req, res) => {
         });
         streamZip(res, tmpDir, zipPath, {
           'content-type': 'application/zip',
-          'content-disposition': `attachment; filename="${safe} (CDJ USB).zip"`,
+          'content-disposition': attachment(`${safe} (CDJ USB).zip`),
           'cache-control': 'no-store',
         });
         return;
@@ -5849,7 +5859,7 @@ const server = http.createServer(async (req, res) => {
       });
       streamZip(res, tmpDir, zipPath, {
         'content-type': 'application/zip',
-        'content-disposition': `attachment; filename="${safe} (${fmt}).zip"`,
+        'content-disposition': attachment(`${safe} (${fmt}).zip`),
         'cache-control': 'no-store',
       });
       return;

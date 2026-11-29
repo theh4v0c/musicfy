@@ -2385,10 +2385,13 @@ async function renderDjExport() {
           }
           const blob = await r.blob();
           const cd = r.headers.get('content-disposition') || '';
-          const m = /filename="?([^";]+)"?/i.exec(cd);
+          const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+          const plain = /filename="?([^";]+)"?/i.exec(cd);
+          let saved = name || 'MUSICFY.zip';
+          try { if (star) saved = decodeURIComponent(star[1]); else if (plain) saved = plain[1]; } catch {}
           const a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
-          a.download = m ? m[1] : (name || 'MUSICFY.zip');
+          a.download = saved;
           document.body.appendChild(a);
           a.click();
           a.remove();
