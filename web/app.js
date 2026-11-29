@@ -2371,11 +2371,35 @@ async function renderDjExport() {
              </div>`}`;
       }
       const missingPrep = prepWork(p);
+      // An export is a file, not a page. Pointing the window at it replaced the app with
+      // whatever came back, and when the server refuses (nothing downloaded yet, or a zip
+      // that failed) that is a JSON body, which Chromium pretty-prints on a black page.
+      const saveExport = async (url, name) => {
+        try {
+          const r = await fetch(url, { credentials: 'same-origin' });
+          if (!r.ok) {
+            let msg = `Export failed (${r.status})`;
+            try { const j = await r.json(); msg = j.error || msg; } catch {}
+            toast(msg, 7000);
+            return;
+          }
+          const blob = await r.blob();
+          const cd = r.headers.get('content-disposition') || '';
+          const m = /filename="?([^";]+)"?/i.exec(cd);
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = m ? m[1] : (name || 'MUSICFY.zip');
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 120000);
+        } catch { toast('Could not build the export', 6000); }
+      };
       const exportCrate = async (fmt) => {
         if (missingPrep && fmt !== 'usb' && !(await uiConfirm(`${missingPrep} ${tr(missingPrep === 1 ? 'track' : 'tracks')} ${tr('in')} "${p.name}" ${tr('have no cue data at the current analyser. Cues will be missing. Export anyway?')}`))) return;
-        toast(fmt === 'usb' ? 'Building the CDJ library…' : 'Zipping the playlist…', 6000);
-        if (fmt === 'usb') window.location.href = `/api/playlists/${encodeURIComponent(p.id)}/export/pioneer.zip`;
-        else window.location.href = `/api/playlists/${encodeURIComponent(p.id)}/export.zip?format=${fmt}`;
+        toast(fmt === 'usb' ? 'Building the CDJ library… this takes a minute' : 'Zipping the playlist…', 15000);
+        if (fmt === 'usb') await saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export/pioneer.zip`, `${p.name} (CDJ USB).zip`);
+        else await saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export.zip?format=${fmt}`, `${p.name}.zip`);
       };
       const rb = card.querySelector('[data-rb]');
       if (rb) rb.onclick = (e) => { e.stopPropagation(); exportCrate('rekordbox'); };

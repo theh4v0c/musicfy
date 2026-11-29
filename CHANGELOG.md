@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.8 — 2026-11-27
+
+- **An export is a file, not a page.** The Rekordbox, Traktor and USB buttons set
+  `location.href` to the zip. When the server refused (a crate with nothing downloaded, or a
+  zip that failed) that response is JSON, and the app window navigated to it: a black page
+  with a pretty-printed error and the interface gone. The export is now fetched, its error is
+  shown as a message, and on success the file is saved without touching the page.
+
 ## 0.8.7 — 2026-11-27
 
 - **Prep shows the work it did.** `refreshView()` had no case for the Prep page, so finishing
