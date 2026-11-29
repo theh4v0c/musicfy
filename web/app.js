@@ -2321,8 +2321,32 @@ async function renderDjExport() {
       const c = await api('/api/export/usb', { nocache: true });
       if (!c || !c.sets) { toast(tr('No DJ playlist has audio yet'), 5000); return; }
       const gb = (Number(c.bytes) / 1073741824).toFixed(1);
-      const ok = await uiConfirm(`${tr('Build one CDJ library with')} ${c.sets} ${tr('sets')}, ${c.tracks} ${tr('tracks')} (${gb} GB)${tr('? Extract it to the root of the stick you already use.')}`);
+      const desk = !!(window.musicfyDesktop && window.musicfyDesktop.usbWrite);
+      // the desktop app writes straight onto the drive: a zip extracted by the system
+      // unarchiver lands inside a folder named after the archive, one level too deep
+      const ok = await uiConfirm(desk
+        ? `${tr('Write one CDJ library with')} ${c.sets} ${tr('sets')}, ${c.tracks} ${tr('tracks')} (${gb} GB)${tr(' to the drive you pick?')}`
+        : `${tr('Build one CDJ library with')} ${c.sets} ${tr('sets')}, ${c.tracks} ${tr('tracks')} (${gb} GB)${tr('? Extract it to the root of the stick you already use.')}`);
       if (!ok) return;
+      if (desk) {
+        const bar = toastPersistent(tr('Writing to the drive'));
+        const off = window.musicfyDesktop.onUsbProgress
+          ? window.musicfyDesktop.onUsbProgress((p) => {
+            if (p.phase === 'extract') bar.update(tr('Extracting to the drive'));
+            else bar.update(`${tr('Copying')} ${Math.round((p.pct || 0) * 100)}%`);
+          })
+          : null;
+        const r = await window.musicfyDesktop.usbWrite().catch(() => null);
+        if (off) off();
+        if (!r) { bar.done(tr('Could not write to the drive')); return; }
+        if (r.canceled) { bar.done(tr('Cancelled')); return; }
+        if (!r.ok) {
+          bar.done(r.code === 'verify' ? tr('The drive did not take the library') : (r.message || tr('Could not write to the drive')));
+          return;
+        }
+        bar.done(`${tr('On the drive')}: ${r.sets} ${tr('sets')}`, 8000);
+        return;
+      }
       toast(tr('Building the USB library'), 20000);
       const a = document.createElement('a');
       a.href = '/api/export/usb.zip';

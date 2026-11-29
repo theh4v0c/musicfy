@@ -607,17 +607,35 @@ ipcMain.handle('musicfy:connect', async (_e, url) => {
 
 // add one set to a drive MUSICFY wrote: the picker chooses the drive root, usb.addSet does
 // the backup, the download and the extraction, and returns what the drive holds afterwards
-ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
+const pickDrive = async () => {
   const pick = await dialog.showOpenDialog(win || undefined, {
     title: say('Escolha a raiz do pendrive MUSICFY', 'Choose the root of the MUSICFY drive'),
     buttonLabel: say('Usar este pendrive', 'Use this drive'),
     properties: ['openDirectory', 'createDirectory'],
   });
-  if (pick.canceled || !pick.filePaths.length) return { ok: false, canceled: true };
+  return pick.canceled || !pick.filePaths.length ? null : pick.filePaths[0];
+};
+
+ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
   const id = Number(playlistId);
   if (!id) return { ok: false, code: 'bad', message: 'no playlist' };
+  const stickDir = await pickDrive();
+  if (!stickDir) return { ok: false, canceled: true };
   try {
-    return await usb.addSet({ base, stickDir: pick.filePaths[0], playlistId: id });
+    return await usb.addSet({ base, stickDir, playlistId: id });
+  } catch (e) {
+    return { ok: false, code: 'failed', message: String((e && e.message) || e) };
+  }
+});
+
+// the first write: straight onto the drive, so nothing is wrapped in a folder by the
+// system unarchiver and the tree lands where the player looks for it
+ipcMain.handle('musicfy:usb-write', async () => {
+  const stickDir = await pickDrive();
+  if (!stickDir) return { ok: false, canceled: true };
+  const tell = (p) => { try { if (win && !win.isDestroyed()) win.webContents.send('musicfy:usb-progress', p); } catch { /* window gone */ } };
+  try {
+    return await usb.writeLibrary({ base, stickDir, onProgress: tell });
   } catch (e) {
     return { ok: false, code: 'failed', message: String((e && e.message) || e) };
   }

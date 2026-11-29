@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.15 — 2026-11-27
+
+- **The first write goes straight onto the drive.** Build USB library produced a zip, and
+  macOS's unarchiver wraps an archive in a folder named after it: the tree landed one level
+  too deep, the player saw no library, and every export added another folder. In the desktop
+  app the button now asks which drive and writes into its root itself: download to a temp
+  file, copy `export.pdb` aside, extract, read the manifest back. No zip, no wrapper, no
+  second copy of the tree.
+  - Progress is shown while it runs (copying %, then extracting).
+  - Measured on this library: 5.06 GB, 16 sets, 5m41s, root ends up with `PIONEER/`,
+    `Contents/`, `MUSICFY-SETS.json`.
+  - In a browser (no shell) the zip download is unchanged, with the extract instruction.
+
 ## 0.8.14 — 2026-11-27
 
 - **"Add to my USB stick" appears in client mode too.** The window that shows another

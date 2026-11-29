@@ -23,7 +23,7 @@ const readJson = (file) => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 };
 
-function download(url, dest) {
+function download(url, dest, onProgress) {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith('https:') ? https : http;
     const req = mod.get(url, { timeout: 30 * 60 * 1000 }, (res) => {
@@ -36,6 +36,14 @@ function download(url, dest) {
           reject(Object.assign(new Error(message), { code: 'http' }));
         });
         return;
+      }
+      const total = Number(res.headers['content-length']) || 0;
+      let got = 0;
+      if (onProgress) {
+        res.on('data', (chunk) => {
+          got += chunk.length;
+          onProgress({ phase: 'download', pct: total ? Math.min(1, got / total) : 0, got, total });
+        });
       }
       const out = fs.createWriteStream(dest);
       res.pipe(out);
@@ -86,4 +94,32 @@ async function addSet({ base, stickDir, playlistId }) {
   return { ok: true, sets: after.ids.length, names: (after.sets || []).map((s) => s.name) };
 }
 
-module.exports = { addSet };
+/* The first write to a drive. Not a zip the user has to extract: Archive Utility wraps an
+ * archive in a folder named after it, so the tree lands one level too deep and the player
+ * sees no library. The app downloads to a temp file and extracts it into the drive root. */
+async function writeLibrary({ base, stickDir, onProgress }) {
+  const tmp = path.join(os.tmpdir(), `musicfy-usb-full-${Date.now()}.zip`);
+  try {
+    await download(`${base}/api/export/usb.zip`, tmp, onProgress);
+    const size = fs.statSync(tmp).size;
+    if (size < 1024) return { ok: false, code: 'empty', message: 'the export came back empty' };
+    const pdb = path.join(stickDir, PDB);
+    if (fs.existsSync(pdb)) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      fs.copyFileSync(pdb, `${pdb}.bak-${stamp}`);
+    }
+    if (onProgress) onProgress({ phase: 'extract', pct: 0 });
+    await unzip(tmp, stickDir);
+  } catch (e) {
+    return { ok: false, code: e.code || 'failed', message: String(e.message || e) };
+  } finally {
+    try { fs.unlinkSync(tmp); } catch { /* gone */ }
+  }
+  const after = readJson(path.join(stickDir, MANIFEST));
+  if (!after || !Array.isArray(after.ids)) {
+    return { ok: false, code: 'verify', message: 'the drive did not take the library' };
+  }
+  return { ok: true, sets: after.ids.length, names: (after.sets || []).map((s) => s.name) };
+}
+
+module.exports = { addSet, writeLibrary };
