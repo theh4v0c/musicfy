@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.18 — 2026-11-27
+
+- **A local `tr` was shadowing the translation function.** In the Prep crate loop,
+  `const tr = card.querySelector('[data-tr]')` (the Traktor button) made every `tr('…')` in
+  that scope call a DOM element: the USB button threw `tr is not a function` before it could
+  reach the drive, and the "cues will be missing" confirmation could never appear. Renamed to
+  `trBtn`.
+
 ## 0.8.17 — 2026-11-27
 
 - **The USB button on a crate writes to the drive.** It was the last place that handed over

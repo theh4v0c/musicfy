@@ -2463,8 +2463,9 @@ async function renderDjExport() {
       };
       const rb = card.querySelector('[data-rb]');
       if (rb) rb.onclick = (e) => { e.stopPropagation(); exportCrate('rekordbox'); };
-      const tr = card.querySelector('[data-tr]');
-      if (tr) tr.onclick = (e) => { e.stopPropagation(); exportCrate('traktor'); };
+      // named trBtn, not tr: a local `tr` shadows the translation function inside this loop
+      const trBtn = card.querySelector('[data-tr]');
+      if (trBtn) trBtn.onclick = (e) => { e.stopPropagation(); exportCrate('traktor'); };
       const usb = card.querySelector('[data-usb]');
       if (usb) usb.onclick = (e) => { e.stopPropagation(); exportCrate('usb'); };
       const runPrep = (btn, force) => async (e) => {
