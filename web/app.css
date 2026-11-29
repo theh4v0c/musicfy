@@ -942,7 +942,7 @@ main.main { transition: margin-right .18s ease; }
 .crate-badge { position: absolute; left: 8px; bottom: 8px; font-family: var(--mono); font-size: 9px; letter-spacing: .06em; padding: 3px 7px; border-radius: var(--r-pill); background: rgba(0,0,0,.62); color: var(--fg); }
 .crate-name { font-size: 14px; font-weight: 600; margin: 9px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crate-ready { height: 4px; border-radius: var(--r-pill); background: var(--bg-elev2); overflow: hidden; }
-.crate-ready i { display: block; height: 100%; background: linear-gradient(90deg, var(--acc), #ffb454); }
+.crate-ready i { display: block; height: 100%; background: linear-gradient(90deg, var(--acc), #ffb454); transition: width .35s ease; }
 /* a card is 190px wide: the count needs its own line, and the action sits under it,
    instead of three words wrapping around a 96px pill */
 .crate-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 11px; color: var(--fg-mute); margin: 6px 0 9px; }

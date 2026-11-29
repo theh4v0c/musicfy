@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.7 — 2026-11-27
+
+- **Prep shows the work it did.** `refreshView()` had no case for the Prep page, so finishing
+  a crate re-rendered nothing: the card kept saying "Update 13 tracks" with the tracks already
+  analysed, until a reload. The Prep page is now one of the views that refreshes, and the
+  playlists are re-read first, because the counts on the card come from that payload.
+- **The crate bar moves during a run.** While a job was going the bar stayed at its old
+  coverage, so the only sign of life was the button text. It now tracks the job
+  (`prepping 7/13`) and animates to it in 350ms.
+
 ## 0.8.6 — 2026-11-27
 
 - **Menus work again after Kids mode.** The hand-over hides every overlay with the `hidden`

@@ -2386,6 +2386,7 @@ async function renderDjExport() {
       const runPrep = (btn, force) => async (e) => {
         if (e) e.stopPropagation();
         const meta = card.querySelector('.crate-meta span');
+        const bar = card.querySelector('.crate-ready i');
         const label0 = btn.textContent;
         btn.disabled = true;
         btn.textContent = force ? 'Re-analysing' : 'Starting';
@@ -2407,11 +2408,18 @@ async function renderDjExport() {
             const shown = Math.min(total, done + (Number(j.active) || (j.running ? 1 : 0)));
             btn.textContent = `${force ? 'Re-analysing' : 'Prepping'} ${shown}/${total}`;
             if (meta) meta.textContent = `${p.n_tracks || 0} tracks · ${force ? 're-analysing' : 'prepping'} ${shown}/${total}`;
+            // the crate bar is coverage; while a job runs it is the job
+            if (bar) bar.style.width = Math.round((Math.min(shown, total) / total) * 100) + '%';
             if (j.running) { setTimeout(tick, 1500); return; }
             btn.disabled = false;
             btn.textContent = done ? `Done ${done}` : label0;
             toast(`${done} of ${total} ${force ? 're-analysed' : 'prepped'}${j.failed ? ` · ${j.failed} failed` : ''}`, 5000);
-            setTimeout(() => refreshView(), 900);
+            // the counters on the card come from the playlists payload, so it has to be
+            // re-read: re-rendering alone kept saying "Update 13 tracks" after a finished job
+            setTimeout(async () => {
+              try { await loadPlaylists(); } catch {}
+              refreshView();
+            }, 700);
           };
           setTimeout(tick, 800);
         } catch { toast('Could not start'); btn.disabled = false; btn.textContent = label0; }
@@ -5549,6 +5557,7 @@ function refreshView() {
   else if (state.view === 'artist' && state.artistName) renderArtist(state.artistName, false);
   else if (state.view === 'album' && state.albumName) renderAlbum(state.albumName, false);
   else if (state.view === 'library') renderLibrary();
+  else if (state.view === 'djexport') renderDjExport();
   else if (state.view === 'home') renderHome();
 }
 
