@@ -1835,3 +1835,20 @@ body.kids .kids-title-tab { display: inline; }
 }
 .trow:active, .lrow:active { background: var(--bg-elev2); }
 .pcard:active { background: var(--bg-elev2); }
+
+/* ---- sets for the drive --------------------------------------------------- */
+/* One checkbox per DJ set, ticked when every track is analysed: the player gets cues and a
+   grid, or it gets files. The footer recomputes the real size of the selection. */
+.usb-pick { width: min(560px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line);
+  border-radius: var(--r-lg); background: var(--bg-elev); color: var(--fg); }
+.usb-pick::backdrop { background: rgba(0, 0, 0, .62); }
+.usb-pick h2 { margin: 0 0 6px; font-size: var(--fs-card); font-weight: 600; }
+.usb-pick .set-note { margin: 0 0 12px; }
+.usb-pick-list { max-height: min(52vh, 420px); overflow-y: auto; border-top: 1px solid var(--line); margin-bottom: 14px; }
+.usb-pick-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  min-height: 44px; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: var(--fs-card); cursor: pointer; }
+.usb-pick-row input { width: 18px; height: 18px; }
+.usb-pick-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usb-pick-meta { font-size: var(--fs-note); color: var(--fg-mute); white-space: nowrap; }
+.usb-pick-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#usb-pick-sum { margin-right: auto; font-size: var(--fs-note); color: var(--fg-mute); }

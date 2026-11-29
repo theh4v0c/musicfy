@@ -5773,18 +5773,23 @@ const server = http.createServer(async (req, res) => {
     // One device library with every DJ set, so a stick that is already in use can be
     // rewritten in full instead of losing the sets that were on it.
     if (u.pathname === '/api/export/usb' && req.method === 'GET') {
-      const row = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(size),0) b FROM (
-        SELECT DISTINCT t.id, f.size
-        FROM playlists p
-        JOIN playlist_tracks pt ON pt.playlist_id=p.id
-        JOIN tracks t ON t.id=pt.track_id
-        JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
-        WHERE p.kind='dj' AND p.kids=0)`).get();
-      const sets = db.prepare(`SELECT p.id FROM playlists p
+      // ?ids= limits the answer to the sets that were ticked, so the picker can show the
+      // real size of a selection instead of guessing
+      const only = String(u.searchParams.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const ids = db.prepare(`SELECT p.id FROM playlists p
         JOIN playlist_tracks pt ON pt.playlist_id=p.id
         JOIN files f ON f.track_id=pt.track_id AND f.tier='owned'
-        WHERE p.kind='dj' AND p.kids=0 GROUP BY p.id ORDER BY p.name`).all().length;
-      return json(res, 200, { sets, tracks: row.n, bytes: row.b });
+        WHERE p.kind='dj' AND p.kids=0 GROUP BY p.id ORDER BY p.name`).all().map((r) => r.id)
+        .filter((id) => !only.length || only.includes(id));
+      if (!ids.length) return json(res, 200, { sets: 0, tracks: 0, bytes: 0 });
+      const qs = ids.map(() => '?').join(',');
+      const row = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(size),0) b FROM (
+        SELECT DISTINCT t.id, f.size
+        FROM playlist_tracks pt
+        JOIN tracks t ON t.id=pt.track_id
+        JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
+        WHERE pt.playlist_id IN (${qs}))`).get(...ids);
+      return json(res, 200, { sets: ids.length, tracks: row.n, bytes: row.b });
     }
 
     if (u.pathname === '/api/export/usb.zip') {
@@ -5802,10 +5807,12 @@ const server = http.createServer(async (req, res) => {
         ids = [...new Set([...have.filter((x) => known.has(x)), add])];
         skipAudio = new Set(ids.filter((x) => x !== add));
       } else {
+        const only = String(u.searchParams.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean);
         ids = db.prepare(`SELECT p.id FROM playlists p
           JOIN playlist_tracks pt ON pt.playlist_id=p.id
           JOIN files f ON f.track_id=pt.track_id AND f.tier='owned'
-          WHERE p.kind='dj' AND p.kids=0 GROUP BY p.id ORDER BY p.name`).all().map((r) => r.id);
+          WHERE p.kind='dj' AND p.kids=0 GROUP BY p.id ORDER BY p.name`).all().map((r) => r.id)
+          .filter((id) => !only.length || only.includes(id));
       }
       if (!ids.length) return json(res, 404, { error: 'no DJ playlist has audio yet' });
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfusball-'));

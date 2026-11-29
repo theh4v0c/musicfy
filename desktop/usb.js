@@ -97,10 +97,11 @@ async function addSet({ base, stickDir, playlistId }) {
 /* The first write to a drive. Not a zip the user has to extract: Archive Utility wraps an
  * archive in a folder named after it, so the tree lands one level too deep and the player
  * sees no library. The app downloads to a temp file and extracts it into the drive root. */
-async function writeLibrary({ base, stickDir, onProgress }) {
+async function writeLibrary({ base, stickDir, ids = [], onProgress }) {
   const tmp = path.join(os.tmpdir(), `musicfy-usb-full-${Date.now()}.zip`);
   try {
-    await download(`${base}/api/export/usb.zip`, tmp, onProgress);
+    const q = ids.length ? `?ids=${encodeURIComponent(ids.join(','))}` : '';
+    await download(`${base}/api/export/usb.zip${q}`, tmp, onProgress);
     const size = fs.statSync(tmp).size;
     if (size < 1024) return { ok: false, code: 'empty', message: 'the export came back empty' };
     const pdb = path.join(stickDir, PDB);

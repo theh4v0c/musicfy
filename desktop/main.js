@@ -630,12 +630,13 @@ ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
 
 // the first write: straight onto the drive, so nothing is wrapped in a folder by the
 // system unarchiver and the tree lands where the player looks for it
-ipcMain.handle('musicfy:usb-write', async () => {
+ipcMain.handle('musicfy:usb-write', async (_e, ids) => {
   const stickDir = await pickDrive();
   if (!stickDir) return { ok: false, canceled: true };
   const tell = (p) => { try { if (win && !win.isDestroyed()) win.webContents.send('musicfy:usb-progress', p); } catch { /* window gone */ } };
   try {
-    return await usb.writeLibrary({ base, stickDir, onProgress: tell });
+    const list = Array.isArray(ids) ? ids.map(String).filter(Boolean) : [];
+    return await usb.writeLibrary({ base, stickDir, ids: list, onProgress: tell });
   } catch (e) {
     return { ok: false, code: 'failed', message: String((e && e.message) || e) };
   }

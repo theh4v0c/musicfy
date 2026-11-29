@@ -8,7 +8,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('musicfyDesktop', {
   client: true,
   usbAdd: (playlistId) => ipcRenderer.invoke('musicfy:usb-add', playlistId),
-  usbWrite: () => ipcRenderer.invoke('musicfy:usb-write'),
+  usbWrite: (ids) => ipcRenderer.invoke('musicfy:usb-write', ids),
   onUsbProgress: (cb) => {
     const h = (_e, d) => cb(d);
     ipcRenderer.on('musicfy:usb-progress', h);

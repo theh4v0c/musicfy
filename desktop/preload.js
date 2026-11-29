@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('musicfyDesktop', {
   mode: () => ipcRenderer.invoke('musicfy:mode'),
   connect: (url) => ipcRenderer.invoke('musicfy:connect', url),
   usbAdd: (playlistId) => ipcRenderer.invoke('musicfy:usb-add', playlistId),
-  usbWrite: () => ipcRenderer.invoke('musicfy:usb-write'),
+  usbWrite: (ids) => ipcRenderer.invoke('musicfy:usb-write', ids),
   onUsbProgress: (cb) => {
     const h = (_e, d) => cb(d);
     ipcRenderer.on('musicfy:usb-progress', h);

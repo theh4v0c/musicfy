@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.16 — 2026-11-27
+
+- **Build USB library asks which sets go on the drive.** A set that is not analysed lands on
+  the player as bare files, so the picker ticks only the sets where every track is analysed,
+  and shows the others with what they are missing (`12 never analysed`, `3 need cue points`).
+  - One checkbox per DJ crate, with its track count and state.
+  - The footer asks the server for the real size of the current selection as you tick.
+  - "All" ticks or clears everything; Write proceeds, Cancel does nothing.
+  - The server honours `?ids=` on both the size check and the zip.
+
 ## 0.8.15 — 2026-11-27
 
 - **The first write goes straight onto the drive.** Build USB library produced a zip, and

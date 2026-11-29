@@ -2318,16 +2318,13 @@ async function renderDjExport() {
   if (usbBtn) usbBtn.onclick = async () => {
     usbBtn.disabled = true;
     try {
-      const c = await api('/api/export/usb', { nocache: true });
-      if (!c || !c.sets) { toast(tr('No DJ playlist has audio yet'), 5000); return; }
-      const gb = (Number(c.bytes) / 1073741824).toFixed(1);
+      const sets = state.playlists.filter((p) => p.kind === 'dj' && !p.kids && (p.owned || 0) > 0);
+      if (!sets.length) { toast(tr('No DJ playlist has audio yet'), 5000); return; }
+      const picked = await usbPick(sets);
+      if (!picked) return;
       const desk = !!(window.musicfyDesktop && window.musicfyDesktop.usbWrite);
       // the desktop app writes straight onto the drive: a zip extracted by the system
       // unarchiver lands inside a folder named after the archive, one level too deep
-      const ok = await uiConfirm(desk
-        ? `${tr('Write one CDJ library with')} ${c.sets} ${tr('sets')}, ${c.tracks} ${tr('tracks')} (${gb} GB)${tr(' to the drive you pick?')}`
-        : `${tr('Build one CDJ library with')} ${c.sets} ${tr('sets')}, ${c.tracks} ${tr('tracks')} (${gb} GB)${tr('? Extract it to the root of the stick you already use.')}`);
-      if (!ok) return;
       if (desk) {
         const bar = toastPersistent(tr('Writing to the drive'));
         const off = window.musicfyDesktop.onUsbProgress
@@ -2336,7 +2333,7 @@ async function renderDjExport() {
             else bar.update(`${tr('Copying')} ${Math.round((p.pct || 0) * 100)}%`);
           })
           : null;
-        const r = await window.musicfyDesktop.usbWrite().catch(() => null);
+        const r = await window.musicfyDesktop.usbWrite(picked).catch(() => null);
         if (off) off();
         if (!r) { bar.done(tr('Could not write to the drive')); return; }
         if (r.canceled) { bar.done(tr('Cancelled')); return; }
@@ -2347,9 +2344,13 @@ async function renderDjExport() {
         bar.done(`${tr('On the drive')}: ${r.sets} ${tr('sets')}`, 8000);
         return;
       }
+      const q = `?ids=${encodeURIComponent(picked.join(','))}`;
+      const c = await api(`/api/export/usb${q}`, { nocache: true }).catch(() => null);
+      const gb = c ? (Number(c.bytes) / 1073741824).toFixed(1) : '?';
+      if (!(await uiConfirm(`${tr('Download')} ${picked.length} ${tr('sets')} (${gb} GB)${tr('? Extract the contents to the root of the stick you already use.')}`))) return;
       toast(tr('Building the USB library'), 20000);
       const a = document.createElement('a');
-      a.href = '/api/export/usb.zip';
+      a.href = `/api/export/usb.zip${q}`;
       a.download = 'MUSICFY (CDJ USB - all sets).zip';
       document.body.appendChild(a);
       a.click();
@@ -5354,6 +5355,62 @@ async function saveExport(url, name) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 120000);
   } catch { toast('Could not build the export', 6000); }
+}
+
+// the drive holds what the user ticks; prepped sets are ticked because a set without
+// analysis lands as bare files on the player
+function usbPick(sets) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'usb-pick';
+    const rows = sets.map((p) => {
+      const ready = (p.prepped || 0) >= (p.owned || 0) && !p.never;
+      const meta = ready ? tr('ready') : (p.never ? `${p.never} ${tr('never analysed')}` : `${p.outdated || 0} ${tr('need cue points')}`);
+      return `<label class="usb-pick-row"><input type="checkbox" value="${esc(p.id)}"${ready ? ' checked' : ''}>
+        <span class="usb-pick-name">${esc(p.name)}</span>
+        <span class="usb-pick-meta">${p.n_tracks || p.owned} ${tr('tracks')} · ${esc(meta)}</span></label>`;
+    }).join('');
+    dlg.innerHTML = `<form method="dialog">
+      <h2>${tr('Sets for the drive')}</h2>
+      <p class="set-note">${tr('Ticked sets have every track analysed, so cues and grid are ready on the player.')}</p>
+      <div class="usb-pick-list">${rows}</div>
+      <div class="usb-pick-foot">
+        <span id="usb-pick-sum">…</span>
+        <button class="btn btn-ghost" type="button" id="usb-pick-all">${tr('All')}</button>
+        <button class="btn btn-ghost" value="cancel">${tr('Cancel')}</button>
+        <button class="btn btn-primary" value="ok">${tr('Write')}</button>
+      </div></form>`;
+    document.body.appendChild(dlg);
+    const boxes = () => [...dlg.querySelectorAll('input[type=checkbox]')];
+    const chosen = () => boxes().filter((b) => b.checked).map((b) => b.value);
+    let seq = 0;
+    const sum = async () => {
+      const ids = chosen();
+      const el = dlg.querySelector('#usb-pick-sum');
+      if (!ids.length) { el.textContent = tr('Nothing selected'); return; }
+      const mine = ++seq;
+      try {
+        const c = await api(`/api/export/usb?ids=${encodeURIComponent(ids.join(','))}`, { nocache: true });
+        if (mine !== seq) return;
+        el.textContent = `${c.sets} ${tr('sets')} · ${Number(c.tracks).toLocaleString(LOC())} ${tr('tracks')} · ${(c.bytes / 1073741824).toFixed(1)} GB`;
+      } catch { el.textContent = `${ids.length} ${tr('sets')}`; }
+    };
+    dlg.querySelector('#usb-pick-all').onclick = () => {
+      const all = boxes();
+      const on = all.some((b) => !b.checked);
+      all.forEach((b) => { b.checked = on; });
+      sum();
+    };
+    boxes().forEach((b) => { b.onchange = sum; });
+    sum();
+    dlg.addEventListener('close', () => {
+      const ok = dlg.returnValue === 'ok';
+      const ids = chosen();
+      dlg.remove();
+      resolve(ok && ids.length ? ids : null);
+    });
+    dlg.showModal();
+  });
 }
 
 function bustCache() {
