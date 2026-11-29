@@ -2246,6 +2246,7 @@ async function renderDjExport() {
       <div class="prep-meter"><div class="prep-meter-bar"><i id="prep-fill" style="width:0%"></i></div><span id="prep-cov">…</span></div>
       <div class="prep-actions">
         <button class="btn btn-primary" id="dj-analyze">Analyze unanalyzed</button>
+        <button class="btn btn-ghost" id="dj-usb" title="Every DJ set in one device library, for a stick you already use">Build USB library</button>
         <button class="btn btn-ghost" id="dj-compat" hidden>Make playable</button>
       </div>
     </div>
@@ -2291,6 +2292,28 @@ async function renderDjExport() {
       toast(`Analyzing ${r.limit} tracks in the background`, 5000);
     } catch { toast('Could not start analysis'); }
     btn.disabled = false;
+  };
+  // A stick in use holds several sets, and a per-set export replaces the device database,
+  // which is how the other sets disappear from the player. This builds one library with all
+  // of them, so extracting it over the stick keeps everything.
+  const usbBtn = document.getElementById('dj-usb');
+  if (usbBtn) usbBtn.onclick = async () => {
+    usbBtn.disabled = true;
+    try {
+      const c = await api('/api/export/usb', { nocache: true });
+      if (!c || !c.sets) { toast(tr('No DJ playlist has audio yet'), 5000); return; }
+      const gb = (Number(c.bytes) / 1073741824).toFixed(1);
+      const ok = await uiConfirm(`${tr('Build one CDJ library with')} ${c.sets} ${tr('sets')}, ${c.tracks} ${tr('tracks')} (${gb} GB)${tr('? Extract it to the root of the stick you already use.')}`);
+      if (!ok) return;
+      toast(tr('Building the USB library'), 20000);
+      const a = document.createElement('a');
+      a.href = '/api/export/usb.zip';
+      a.download = 'MUSICFY (CDJ USB - all sets).zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch { toast(tr('Could not start the export'), 6000); }
+    finally { usbBtn.disabled = false; }
   };
   // formats neither rekordbox nor Traktor can open (webm, ogg, opus, wma, ALAC)
   try {

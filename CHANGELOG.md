@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.11 — 2026-11-27
+
+- **A USB stick can hold every set again.** The per-set USB export writes a complete device
+  database for that one playlist, so extracting it onto a stick that already had sets
+  replaced `export.pdb` and the player only saw the new one. Prep now has **Build USB
+  library**: one tree, one `export.pdb`, one playlist node per DJ set, and a track that sits
+  in two sets is copied once. Extracting it over the stick keeps everything.
+  - 16 sets, 407 unique tracks, about 5.1 GB, checked before the download starts.
+  - The tree also carries `MUSICFY-SETS.json`, a list of what is on the stick.
+  - The per-set USB button is still there for a stick that holds one set.
+
 ## 0.8.10 — 2026-11-27
 
 - **Every export saves as a file.** The playlist ⋯ menu (M3U, Rekordbox XML, Traktor NML,

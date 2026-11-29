@@ -363,18 +363,11 @@ const path = require('node:path');
 const safe = (s, max = 120) => String(s ?? '').replace(/[/\\:*?"<>|\u0000-\u001f]+/g, '_').slice(0, max).trim();
 
 /* Build a device tree rekordbox players can open: PIONEER/rekordbox/export.pdb plus
-   the audio under Contents. Returns { dir, tracks, playlists, bytes }. */
-function buildUsbTree(db, playlistId, destDir) {
-  const pl = db.prepare('SELECT name FROM playlists WHERE id=?').get(playlistId) || { name: 'playlist' };
-  const set = safe(pl.name, 60) || 'set';
-  const rows = db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.genre, t.bpm, t.key, t.key_scale,
-      t.duration, t.year, t.track_no, t.beat_grid, f.path, f.size, f.bitrate
-    FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id
-    LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
-    WHERE pt.playlist_id=? ORDER BY pt.position`).all(playlistId);
-
-  const audioDir = path.join(destDir, 'Contents', set);
-  fs.mkdirSync(audioDir, { recursive: true });
+   the audio under Contents. Takes one playlist id or several: one device library, one
+   playlist node per set, and a track that sits in two sets is copied once. Returns
+   { dir, tracks, sets, playlists, bytes, anlz, names }. */
+function buildUsbTree(db, playlistIds, destDir) {
+  const ids = Array.isArray(playlistIds) ? playlistIds : [playlistIds];
   fs.mkdirSync(path.join(destDir, 'PIONEER', 'rekordbox'), { recursive: true });
 
   const artists = new Map(); const albums = new Map(); const genres = new Map(); const keys = new Map();
@@ -385,35 +378,65 @@ function buildUsbTree(db, playlistId, destDir) {
     return map.get(key).id;
   };
 
-  const used = new Set();
   const trackRows = [];
-  let n = 0;
-  for (const r of rows) {
-    if (!r.path || !fs.existsSync(r.path)) continue;
-    const ext = path.extname(r.path).toLowerCase() || '.mp3';
-    const base = safe(`${r.artist ? r.artist + ' - ' : ''}${r.title}`) || `track-${r.id}`;
-    let name = base + ext;
-    let i = 2;
-    while (used.has(name.toLowerCase())) name = `${base} (${i += 1})${ext}`;
-    used.add(name.toLowerCase());
-    fs.copyFileSync(r.path, path.join(audioDir, name));
-    n += 1;
-    trackRows.push({
-      id: n,
-      title: r.title || base,
-      artistId: idOf(artists, r.artist, (name, id) => ({ id, name })),
-      albumId: idOf(albums, r.album, (name, id) => ({ id, name, artistId: 0 })),
-      genreId: idOf(genres, r.genre, (name, id) => ({ id, name })),
-      keyId: r.key ? idOf(keys, `${r.key}${r.key_scale === 'minor' ? 'm' : ''}`, (name, id) => ({ id, name })) : 0,
-      bpm: r.bpm, duration: r.duration, year: r.year, trackNo: r.track_no,
-      size: r.size || fs.statSync(path.join(audioDir, name)).size,
-      bitrate: r.bitrate, sampleRate: 44100,
-      fileName: name,
-      filePath: `/Contents/${set}/${name}`,
-      analyzePath: '',
-      dateAdded: new Date().toISOString().slice(0, 10),
-      beatGrid: r.beat_grid,
-    });
+  const nodes = [];
+  const entries = [];
+  const byTrack = new Map();       // db track id -> row already in the tree
+  const usedSets = new Set();
+  const pickRows = db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.genre, t.bpm, t.key, t.key_scale,
+      t.duration, t.year, t.track_no, t.beat_grid, f.path, f.size, f.bitrate
+    FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id
+    LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
+    WHERE pt.playlist_id=? ORDER BY pt.position`);
+
+  for (const pid of ids) {
+    const pl = db.prepare('SELECT name FROM playlists WHERE id=?').get(pid);
+    if (!pl) continue;
+    let set = safe(pl.name, 60) || `set-${nodes.length + 1}`;
+    const baseSet = set;
+    let k = 2;
+    while (usedSets.has(set.toLowerCase())) set = `${baseSet} (${k += 1})`;
+    usedSets.add(set.toLowerCase());
+
+    const audioDir = path.join(destDir, 'Contents', set);
+    fs.mkdirSync(audioDir, { recursive: true });
+    const used = new Set();
+    const mine = [];
+    for (const r of pickRows.all(pid)) {
+      if (!r.path || !fs.existsSync(r.path)) continue;
+      const shared = byTrack.get(r.id);
+      if (shared) { mine.push(shared); continue; }
+      const ext = path.extname(r.path).toLowerCase() || '.mp3';
+      const base = safe(`${r.artist ? r.artist + ' - ' : ''}${r.title}`) || `track-${r.id}`;
+      let name = base + ext;
+      let i = 2;
+      while (used.has(name.toLowerCase())) name = `${base} (${i += 1})${ext}`;
+      used.add(name.toLowerCase());
+      fs.copyFileSync(r.path, path.join(audioDir, name));
+      const row = {
+        id: trackRows.length + 1,
+        title: r.title || base,
+        artistId: idOf(artists, r.artist, (name2, id) => ({ id, name: name2 })),
+        albumId: idOf(albums, r.album, (name2, id) => ({ id, name: name2, artistId: 0 })),
+        genreId: idOf(genres, r.genre, (name2, id) => ({ id, name: name2 })),
+        keyId: r.key ? idOf(keys, `${r.key}${r.key_scale === 'minor' ? 'm' : ''}`, (name2, id) => ({ id, name: name2 })) : 0,
+        bpm: r.bpm, duration: r.duration, year: r.year, trackNo: r.track_no,
+        size: r.size || fs.statSync(path.join(audioDir, name)).size,
+        bitrate: r.bitrate, sampleRate: 44100,
+        fileName: name,
+        filePath: `/Contents/${set}/${name}`,
+        analyzePath: '',
+        dateAdded: new Date().toISOString().slice(0, 10),
+        beatGrid: r.beat_grid,
+      };
+      trackRows.push(row);
+      byTrack.set(r.id, row);
+      mine.push(row);
+    }
+    if (!mine.length) { try { fs.rmSync(audioDir, { recursive: true, force: true }); } catch {} continue; }
+    const nodeId = nodes.length + 1;
+    nodes.push({ id: nodeId, parentId: 0, name: set, isFolder: false, sort: nodes.length });
+    mine.forEach((t, i) => entries.push({ index: i, trackId: t.id, playlistId: nodeId }));
   }
 
   // one analysis file per track that has a beat grid, in a folder named after its id
@@ -437,13 +460,19 @@ function buildUsbTree(db, playlistId, destDir) {
       genres: [...genres.values()],
       keys: [...keys.values()],
     },
-    playlists: {
-      nodes: [{ id: 1, parentId: 0, name: set, isFolder: false, sort: 0 }],
-      entries: trackRows.map((t, i) => ({ index: i, trackId: t.id, playlistId: 1 })),
-    },
+    playlists: { nodes, entries },
   });
   fs.writeFileSync(path.join(destDir, 'PIONEER', 'rekordbox', 'export.pdb'), buf);
-  return { dir: destDir, tracks: trackRows.length, playlists: 1, bytes: buf.length, set, anlz };
+  // what is in this tree, so a later export can be told what the stick already has
+  try {
+    fs.writeFileSync(path.join(destDir, 'MUSICFY-SETS.json'),
+      JSON.stringify({ at: new Date().toISOString().slice(0, 10), sets: nodes.map((n) => ({ name: n.name, tracks: entries.filter((e) => e.playlistId === n.id).length })) }, null, 2));
+  } catch {}
+  return {
+    dir: destDir, tracks: trackRows.length, sets: nodes.length, playlists: nodes.length,
+    bytes: buf.length, anlz, names: nodes.map((n) => n.name),
+    set: nodes.length === 1 ? nodes[0].name : `${nodes.length} sets`,
+  };
 }
 
 const anlzDir = (id) => `P${String(id % 1000).padStart(3, '0')}/${String(id).padStart(8, '0')}`;
