@@ -1069,6 +1069,7 @@ function openPlaylistMenu(p, x, y) {
     <button data-act="pl-rb">Export for Rekordbox (.xml)</button>
     <button data-act="pl-tr">Export for Traktor (.nml)</button>
     <button data-act="pl-usb">Export for CDJ USB</button>
+    ${window.musicfyDesktop && window.musicfyDesktop.usbAdd ? '<button data-act="pl-usbadd">Add to my USB stick</button>' : ''}
     <button data-act="pl-tags">Write Traktor tags (crate)</button>
     <button data-act="pl-zip">Download to device (zip)</button>
     <button data-act="pl-delete">Delete playlist</button>`;
@@ -1131,6 +1132,23 @@ function openPlaylistMenu(p, x, y) {
     if (act === 'pl-rb') { saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export/rekordbox.xml`, `${p.name}.xml`); return; }
     if (act === 'pl-tr') { saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export/traktor.nml`, `${p.name}.nml`); return; }
     if (act === 'pl-usb') { toast('Building the CDJ library… this takes a minute', 15000); saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export/pioneer.zip`, `${p.name} (CDJ USB).zip`); return; }
+    if (act === 'pl-usbadd') {
+      closeCtx(true);
+      m.onclick = null;
+      toast(tr('Adding to the stick…'), 10000);
+      const r = await window.musicfyDesktop.usbAdd(p.id).catch(() => null);
+      if (!r) { toast(tr('Could not add to the stick'), 8000); return; }
+      if (r.canceled) return;
+      if (!r.ok) {
+        const msg = r.code === 'not-musicfy' ? tr('That drive has no MUSICFY library yet. Use Build USB library once.')
+          : r.code === 'already' ? tr('This set is already on the drive')
+          : (r.message || tr('Could not add to the stick'));
+        toast(msg, 9000);
+        return;
+      }
+      toast(`${tr('On the drive')}: ${r.sets} ${tr('sets')}`, 6000);
+      return;
+    }
     if (act === 'pl-tags') {
       try {
         const dry = await api(`/api/playlists/${encodeURIComponent(p.id)}/tags?dryRun=1`, { method: 'POST' });

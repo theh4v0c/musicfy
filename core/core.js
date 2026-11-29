@@ -5788,24 +5788,39 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (u.pathname === '/api/export/usb.zip') {
-      const ids = db.prepare(`SELECT p.id FROM playlists p
-        JOIN playlist_tracks pt ON pt.playlist_id=p.id
-        JOIN files f ON f.track_id=pt.track_id AND f.tier='owned'
-        WHERE p.kind='dj' AND p.kids=0 GROUP BY p.id ORDER BY p.name`).all().map((r) => r.id);
+      // Incremental: a drive MUSICFY already wrote tells us (MUSICFY-SETS.json) which sets
+      // are on it. Rebuild the database with those plus the new one, but carry only the new
+      // audio: the rest is already on the drive at the same paths.
+      const add = String(u.searchParams.get('add') || '').trim();
+      const have = String(u.searchParams.get('have') || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const known = new Set(db.prepare('SELECT id FROM playlists').all().map((r) => r.id));
+      let ids;
+      let skipAudio = new Set();
+      if (add) {
+        if (!known.has(add)) return json(res, 404, { error: 'that playlist does not exist' });
+        if (have.includes(add)) return json(res, 409, { error: 'this set is already on the drive' });
+        ids = [...new Set([...have.filter((x) => known.has(x)), add])];
+        skipAudio = new Set(ids.filter((x) => x !== add));
+      } else {
+        ids = db.prepare(`SELECT p.id FROM playlists p
+          JOIN playlist_tracks pt ON pt.playlist_id=p.id
+          JOIN files f ON f.track_id=pt.track_id AND f.tier='owned'
+          WHERE p.kind='dj' AND p.kids=0 GROUP BY p.id ORDER BY p.name`).all().map((r) => r.id);
+      }
       if (!ids.length) return json(res, 404, { error: 'no DJ playlist has audio yet' });
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfusball-'));
       try {
-        const built = pioneer.buildUsbTree(db, ids, tmpDir);
+        const built = pioneer.buildUsbTree(db, ids, tmpDir, { skipAudio });
         if (!built.tracks) {
           fs.rmSync(tmpDir, { recursive: true, force: true });
-          return json(res, 404, { error: 'no DJ playlist has audio yet' });
+          return json(res, 404, { error: add ? 'that set has no audio on disk yet' : 'no DJ playlist has audio yet' });
         }
         fs.writeFileSync(path.join(tmpDir, 'MUSICFY-USB.txt'),
           'MUSICFY - CDJ / XDJ USB export\n\n' +
           'Extract the CONTENTS OF THIS ZIP to the ROOT of a FAT32 or exFAT USB drive.\n' +
           'You should end up with PIONEER/ and Contents/ at the top level of the drive.\n' +
           'Extracting over a stick that already holds these sets is safe: this file lists all of them.\n\n' +
-          `Sets: ${built.sets}\nTracks: ${built.tracks}\nAnalysis files: ${built.anlz}\n\n` +
+          `Sets: ${built.sets}\nTracks: ${built.total}\nNew audio files: ${built.tracks}\nAnalysis files: ${built.anlz}\n\n` +
           'On a CDJ/XDJ: insert the drive, press USB, browse to rekordbox > PLAYLISTS.\n' +
           'If the player shows the drive but no library, the drive is not FAT32/exFAT or the\n' +
           'extraction put PIONEER/ inside another folder.\n');
@@ -5848,7 +5863,7 @@ const server = http.createServer(async (req, res) => {
           'extraction put PIONEER/ inside another folder.\n');
         const zipPath = path.join(tmpDir, 'usb.zip');
         await new Promise((resolve, reject) => {
-          execFile('zip', ['-r', '-q', zipPath, 'PIONEER', 'Contents', 'MUSICFY-USB.txt'], { cwd: tmpDir, timeout: 600000 }, (err) => err ? reject(err) : resolve());
+          execFile('zip', ['-r', '-q', zipPath, 'PIONEER', 'Contents', 'MUSICFY-USB.txt', 'MUSICFY-SETS.json'], { cwd: tmpDir, timeout: 600000 }, (err) => err ? reject(err) : resolve());
         });
         streamZip(res, tmpDir, zipPath, {
           'content-type': 'application/zip',

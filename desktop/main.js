@@ -18,6 +18,7 @@ const https = require('node:https');
 const net = require('node:net');
 const dns = require('node:dns');
 const path = require('node:path');
+const usb = require('./usb');
 const os = require('node:os');
 
 const APP_ROOT = path.resolve(__dirname, '..');
@@ -600,6 +601,24 @@ ipcMain.handle('musicfy:connect', async (_e, url) => {
   saveConfig({ remoteUrl: target });
   setTimeout(() => { switchMode(target).catch(() => {}); }, 150);
   return { ok: true };
+});
+
+// add one set to a drive MUSICFY wrote: the picker chooses the drive root, usb.addSet does
+// the backup, the download and the extraction, and returns what the drive holds afterwards
+ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
+  const pick = await dialog.showOpenDialog(win || undefined, {
+    title: say('Escolha a raiz do pendrive MUSICFY', 'Choose the root of the MUSICFY drive'),
+    buttonLabel: say('Usar este pendrive', 'Use this drive'),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (pick.canceled || !pick.filePaths.length) return { ok: false, canceled: true };
+  const id = Number(playlistId);
+  if (!id) return { ok: false, code: 'bad', message: 'no playlist' };
+  try {
+    return await usb.addSet({ base, stickDir: pick.filePaths[0], playlistId: id });
+  } catch (e) {
+    return { ok: false, code: 'failed', message: String((e && e.message) || e) };
+  }
 });
 
 ipcMain.handle('musicfy:disconnect', () => {

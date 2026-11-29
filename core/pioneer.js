@@ -366,8 +366,11 @@ const safe = (s, max = 120) => String(s ?? '').replace(/[/\\:*?"<>|\u0000-\u001f
    the audio under Contents. Takes one playlist id or several: one device library, one
    playlist node per set, and a track that sits in two sets is copied once. Returns
    { dir, tracks, sets, playlists, bytes, anlz, names }. */
-function buildUsbTree(db, playlistIds, destDir) {
+function buildUsbTree(db, playlistIds, destDir, opts = {}) {
   const ids = Array.isArray(playlistIds) ? playlistIds : [playlistIds];
+  // an incremental update rebuilds the whole database but only carries the audio of the
+  // sets that are not on the drive yet: their paths are already there and unchanged
+  const skipAudio = opts.skipAudio || new Set();
   fs.mkdirSync(path.join(destDir, 'PIONEER', 'rekordbox'), { recursive: true });
 
   const artists = new Map(); const albums = new Map(); const genres = new Map(); const keys = new Map();
@@ -379,6 +382,7 @@ function buildUsbTree(db, playlistIds, destDir) {
   };
 
   const trackRows = [];
+  let copied = 0;
   const nodes = [];
   const entries = [];
   const byTrack = new Map();       // db track id -> row already in the tree
@@ -399,7 +403,7 @@ function buildUsbTree(db, playlistIds, destDir) {
     usedSets.add(set.toLowerCase());
 
     const audioDir = path.join(destDir, 'Contents', set);
-    fs.mkdirSync(audioDir, { recursive: true });
+    if (!skipAudio.has(pid)) fs.mkdirSync(audioDir, { recursive: true });
     const used = new Set();
     const mine = [];
     for (const r of pickRows.all(pid)) {
@@ -412,7 +416,7 @@ function buildUsbTree(db, playlistIds, destDir) {
       let i = 2;
       while (used.has(name.toLowerCase())) name = `${base} (${i += 1})${ext}`;
       used.add(name.toLowerCase());
-      fs.copyFileSync(r.path, path.join(audioDir, name));
+      if (!skipAudio.has(pid)) { fs.copyFileSync(r.path, path.join(audioDir, name)); copied += 1; }
       const row = {
         id: trackRows.length + 1,
         title: r.title || base,
@@ -466,10 +470,16 @@ function buildUsbTree(db, playlistIds, destDir) {
   // what is in this tree, so a later export can be told what the stick already has
   try {
     fs.writeFileSync(path.join(destDir, 'MUSICFY-SETS.json'),
-      JSON.stringify({ at: new Date().toISOString().slice(0, 10), sets: nodes.map((n) => ({ name: n.name, tracks: entries.filter((e) => e.playlistId === n.id).length })) }, null, 2));
+      JSON.stringify({
+        at: new Date().toISOString().slice(0, 10),
+        // the ids in build order: a later update has to reproduce the same track ids, or
+        // the analysis files would point at nothing
+        ids,
+        sets: nodes.map((n) => ({ name: n.name, tracks: entries.filter((e) => e.playlistId === n.id).length })),
+      }, null, 2));
   } catch {}
   return {
-    dir: destDir, tracks: trackRows.length, sets: nodes.length, playlists: nodes.length,
+    dir: destDir, total: trackRows.length, tracks: copied, sets: nodes.length, playlists: nodes.length,
     bytes: buf.length, anlz, names: nodes.map((n) => n.name),
     set: nodes.length === 1 ? nodes[0].name : `${nodes.length} sets`,
   };

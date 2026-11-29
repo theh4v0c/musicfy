@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('musicfyDesktop', {
   info: () => ipcRenderer.invoke('musicfy:info'),
   mode: () => ipcRenderer.invoke('musicfy:mode'),
   connect: (url) => ipcRenderer.invoke('musicfy:connect', url),
+  usbAdd: (playlistId) => ipcRenderer.invoke('musicfy:usb-add', playlistId),
   disconnect: () => ipcRenderer.invoke('musicfy:disconnect'),
   setPlaying: (playing) => ipcRenderer.send('musicfy:playing', !!playing),
 });

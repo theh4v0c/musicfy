@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.12 — 2026-11-27
+
+- **A set can be added to a MUSICFY drive without rewriting it.** The playlist menu has
+  **Add to my USB stick**: pick the drive, and the app reads `MUSICFY-SETS.json`, asks the
+  server for that list plus the new set, backs up the drive's `export.pdb`, extracts the
+  archive and reads the manifest back to prove the set landed.
+  - The archive carries the new audio only, plus a rebuilt database and every analysis file,
+    so the sets already on the drive keep their cues and grid. About 150 MB, not 5 GB.
+  - The database is copied to `export.pdb.bak-<date>` before anything is written.
+  - It refuses a drive that has no MUSICFY library (that one needs Build USB library once)
+    and says so instead of touching the drive.
+- The single-set USB zip now carries `MUSICFY-SETS.json` too, so a drive written by any of
+  our exports can be updated in place.
+
 ## 0.8.11 — 2026-11-27
 
 - **A USB stick can hold every set again.** The per-set USB export writes a complete device
