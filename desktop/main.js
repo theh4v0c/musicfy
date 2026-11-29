@@ -617,7 +617,9 @@ const pickDrive = async () => {
 };
 
 ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
-  const id = Number(playlistId);
+  // playlist ids are strings ('sp-...', 'wnl-...'); Number() turned them into NaN and the
+  // picker never opened
+  const id = playlistId == null ? '' : String(playlistId).trim();
   if (!id) return { ok: false, code: 'bad', message: 'no playlist' };
   const stickDir = await pickDrive();
   if (!stickDir) return { ok: false, canceled: true };
@@ -636,7 +638,7 @@ ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
       cancelId: 1,
     });
     if (ask.response !== 0) return { ok: false, canceled: true };
-    return await usb.writeLibrary({ base, stickDir, ids: [String(id)], onProgress: tell });
+    return await usb.writeLibrary({ base, stickDir, ids: [id], onProgress: tell });
   } catch (e) {
     return { ok: false, code: 'failed', message: String((e && e.message) || e) };
   }

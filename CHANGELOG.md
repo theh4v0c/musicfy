@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.19 — 2026-11-27
+
+- **USB did nothing because a playlist id is a string.** `musicfy:usb-add` ran
+  `Number(playlistId)`, which is `NaN` for `sp-…`, `wnl-…`, `ai-…`, so it returned
+  `{ code: 'bad' }` before opening the drive picker. The id is passed through as a string.
+
 ## 0.8.18 — 2026-11-27
 
 - **A local `tr` was shadowing the translation function.** In the Prep crate loop,
