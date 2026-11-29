@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.17 — 2026-11-27
+
+- **The USB button on a crate writes to the drive.** It was the last place that handed over
+  a zip: on macOS that extracts into a folder named after the archive, one level below where
+  the player looks. On the desktop it now asks for the drive and writes this set with its
+  cues and grid. If the drive has no MUSICFY library yet, it offers to make this set the
+  first one instead of sending you to another page. In a browser it still downloads the zip,
+  because a browser cannot write a drive.
+
 ## 0.8.16 — 2026-11-27
 
 - **Build USB library asks which sets go on the drive.** A set that is not analysed lands on

@@ -2433,12 +2433,30 @@ async function renderDjExport() {
              <div class="crate-acts">
                <button class="crate-btn" data-rb title="Download a ZIP with the audio + rekordbox XML">Rekordbox</button>
                <button class="crate-btn" data-tr title="Download a ZIP with the audio + Traktor NML">Traktor</button>
-               <button class="crate-btn" data-usb title="Pioneer device export: export.pdb, analysis files and audio - extract to the root of a FAT32 USB">USB</button>
+               <button class="crate-btn" data-usb title="Pioneer device export: this set on a drive, with its cues and grid">USB</button>
              </div>`}`;
       }
       const missingPrep = prepWork(p);
       const exportCrate = async (fmt) => {
         if (missingPrep && fmt !== 'usb' && !(await uiConfirm(`${missingPrep} ${tr(missingPrep === 1 ? 'track' : 'tracks')} ${tr('in')} "${p.name}" ${tr('have no cue data at the current analyser. Cues will be missing. Export anyway?')}`))) return;
+        // on a desktop the USB button writes onto the drive: handing over a zip meant the
+        // system unarchiver put the tree in a folder and the player saw no library
+        if (fmt === 'usb' && window.musicfyDesktop && window.musicfyDesktop.usbAdd) {
+          const bar = toastPersistent(tr('Writing to the drive'));
+          const off = window.musicfyDesktop.onUsbProgress
+            ? window.musicfyDesktop.onUsbProgress((x) => {
+              if (x.phase === 'extract') bar.update(tr('Extracting to the drive'));
+              else bar.update(`${tr('Copying')} ${Math.round((x.pct || 0) * 100)}%`);
+            })
+            : null;
+          const r = await window.musicfyDesktop.usbAdd(p.id).catch(() => null);
+          if (off) off();
+          if (!r) { bar.done(tr('Could not add to the stick')); return; }
+          if (r.canceled) { bar.done(tr('Cancelled')); return; }
+          if (!r.ok) { bar.done(r.message || tr('Could not add to the stick')); return; }
+          bar.done(`${tr('On the drive')}: ${r.sets} ${tr('sets')}`, 8000);
+          return;
+        }
         toast(fmt === 'usb' ? 'Building the CDJ library… this takes a minute' : 'Zipping the playlist…', 15000);
         if (fmt === 'usb') await saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export/pioneer.zip`, `${p.name} (CDJ USB).zip`);
         else await saveExport(`/api/playlists/${encodeURIComponent(p.id)}/export.zip?format=${fmt}`, `${p.name}.zip`);

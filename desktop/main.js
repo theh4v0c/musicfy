@@ -621,8 +621,22 @@ ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
   if (!id) return { ok: false, code: 'bad', message: 'no playlist' };
   const stickDir = await pickDrive();
   if (!stickDir) return { ok: false, canceled: true };
+  const tell = (p) => { try { if (win && !win.isDestroyed()) win.webContents.send('musicfy:usb-progress', p); } catch { /* window gone */ } };
   try {
-    return await usb.addSet({ base, stickDir, playlistId: id });
+    const r = await usb.addSet({ base, stickDir, playlistId: id });
+    if (r.ok || r.code !== 'not-musicfy') return r;
+    // an empty drive: this set becomes the library, rather than the user being told to go
+    // to another page first
+    const ask = await dialog.showMessageBox(win || undefined, {
+      type: 'question',
+      message: say('Este pendrive ainda não tem uma biblioteca MUSICFY.', 'This drive has no MUSICFY library yet.'),
+      detail: say('Gravar este set como a primeira biblioteca dele?', 'Write this set as its first library?'),
+      buttons: [say('Gravar', 'Write'), say('Cancelar', 'Cancel')],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (ask.response !== 0) return { ok: false, canceled: true };
+    return await usb.writeLibrary({ base, stickDir, ids: [String(id)], onProgress: tell });
   } catch (e) {
     return { ok: false, code: 'failed', message: String((e && e.message) || e) };
   }
