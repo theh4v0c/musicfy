@@ -1900,7 +1900,9 @@ body.kids .kids-title-tab { display: inline; }
 .topbar .icon-btn[data-tip]:hover::after,
 .topbar .icon-btn[data-tip]:focus-visible::after {
   content: attr(data-tip);
-  position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+  /* the bar clips its children so a long title cannot widen it; the label sits beside the
+     icon, inside the bar, instead of below it where it would be cut in half */
+  position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%);
   padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--bg-elev2); color: var(--fg); font-size: var(--fs-micro); font-weight: 600;
   white-space: nowrap; pointer-events: none; z-index: 70;

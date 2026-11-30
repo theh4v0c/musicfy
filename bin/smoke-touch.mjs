@@ -75,6 +75,14 @@ await page.evaluate(async (id) => {
   });
 }, target.id);
 
+/* 1a. settings lives in the top bar, not in the rail */
+ok('settings is a top-bar icon, not a rail row', await page.evaluate(() => {
+  const top = document.getElementById('top-settings');
+  const rail = [...document.querySelectorAll('.sidebar .snav-btn')].some((b) => /Settings/.test(b.textContent));
+  const bottom = !!document.querySelector('.bottomnav [data-nav="settings"]');
+  return !!top && top.dataset.tip === 'Settings' && !rail && bottom;
+}));
+
 /* 1b. the sidebar tools survive the list render */
 ok('sidebar filter and sort are rendered', await page.evaluate(() => !!(document.getElementById('pl-filter') && document.getElementById('pl-sort'))));
 
