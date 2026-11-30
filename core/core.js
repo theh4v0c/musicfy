@@ -5478,6 +5478,16 @@ const server = http.createServer(async (req, res) => {
     const mRadio = u.pathname.match(/^\/api\/radio\/(\d+)$/);
     if (mRadio) {
       const tid = Number(mRadio[1]);
+      // In kids mode a radio is built from kids playlists only. Without this the queue ran
+      // past the end of a kids list and "continue with similar tracks" walked into the adult
+      // library: same family, then the whole owned catalogue.
+      const kidsSession = kidsOn(req);
+      let kidsIds = null;
+      if (kidsSession) {
+        kidsIds = new Set(db.prepare(`SELECT DISTINCT pt.track_id id FROM playlist_tracks pt
+          JOIN playlists p ON p.id=pt.playlist_id WHERE COALESCE(p.kids,0)=1`).all().map((r) => r.id));
+      }
+      const kidsOk = (row) => !kidsIds || (row && kidsIds.has(row.id));
       const seed = db.prepare('SELECT artist, title, genre_family FROM tracks WHERE id=?').get(tid);
       const fam = seed && seed.genre_family;
       const out = [];
@@ -5493,7 +5503,7 @@ const server = http.createServer(async (req, res) => {
             LEFT JOIN resolutions r ON r.track_id=t.id
             WHERE t.id != ? AND lower(t.artist)=lower(?) LIMIT 3`).all(tid, r.rel);
           for (const row of rows) {
-            if (have0.has(row.id) || !sameFamily(fam, row.genre_family)) continue;
+            if (have0.has(row.id) || !sameFamily(fam, row.genre_family) || !kidsOk(row)) continue;
             out.push(row); have0.add(row.id);
           }
         }
@@ -5504,7 +5514,7 @@ const server = http.createServer(async (req, res) => {
           LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
           LEFT JOIN resolutions r ON r.track_id=t.id
           WHERE t.id != ? AND t.artist = ? LIMIT 12`).all(tid, seed.artist)
-          .filter((r) => sameFamily(fam, r.genre_family)));
+          .filter((r) => sameFamily(fam, r.genre_family) && kidsOk(r)));
         for (const row of out) have0.add(row.id);
         if (out.length > 24) out.length = 24;
       }
@@ -5517,13 +5527,13 @@ const server = http.createServer(async (req, res) => {
         const row = db.prepare(`SELECT t.*, (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable, f.bitrate, r.rung, r.quality FROM tracks t
           LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
           LEFT JOIN resolutions r ON r.track_id=t.id WHERE t.id=?`).get(s.id);
-        if (row && sameFamily(fam, row.genre_family)) { out.push(row); have.add(s.id); }
+        if (row && sameFamily(fam, row.genre_family) && kidsOk(row)) { out.push(row); have.add(s.id); }
       }
       if (!out.length) {
         out.push(...db.prepare(`SELECT t.*, (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable, f.bitrate, r.rung, r.quality FROM tracks t
           LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
           LEFT JOIN resolutions r ON r.track_id=t.id
-          WHERE t.id != ? ORDER BY RANDOM() LIMIT 15`).all(tid));
+          WHERE t.id != ? ORDER BY RANDOM() LIMIT 15`).all(tid).filter(kidsOk));
       }
       // A seed with one family neighbour produced a radio of one, and the home row was a
       // single card in an empty page. A radio is a queue: fill it to a usable length from
@@ -5534,7 +5544,7 @@ const server = http.createServer(async (req, res) => {
       const take = (rows) => {
         for (const r of rows) {
           if (kept.length >= RADIO_TARGET) break;
-          if (!r || have.has(r.id)) continue;
+          if (!r || have.has(r.id) || !kidsOk(r)) continue;
           if (bannedRadio.length && exclude.matches(bannedRadio, r)) continue;
           kept.push(r); have.add(r.id);
         }
@@ -5553,6 +5563,15 @@ const server = http.createServer(async (req, res) => {
       }
       // known family first. 'Tim Green' the house producer and 'Tim Green' the Death guitarist
       // are one string, so the genre column is the only thing that separates their neighbours
+      // a kids queue must never come back empty if the child's playlists hold anything
+      if (!kept.length && kidsSession) {
+        const again = db.prepare(`SELECT t.*, (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable, f.bitrate, r.rung, r.quality
+          FROM tracks t JOIN files f ON f.track_id=t.id AND f.tier='owned'
+          LEFT JOIN resolutions r ON r.track_id=t.id
+          WHERE t.id != ? AND t.id IN (${[...kidsIds].map(() => '?').join(',') || 'NULL'}) ORDER BY RANDOM() LIMIT 15`)
+          .all(tid, ...[...kidsIds]);
+        kept.push(...again);
+      }
       if (fam) kept.sort((a, b) => (a.genre_family === fam ? 0 : 1) - (b.genre_family === fam ? 0 : 1));
       return json(res, 200, kept);
     }
