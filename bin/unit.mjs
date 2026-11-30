@@ -519,7 +519,7 @@ test('playlist ids reach the shell as strings', () => {
   assert.match(web, /musicfyDesktop\.usbAdd\(p\.id\)/, 'the crate USB button goes through the shell');
 });
 
-test('a renamed set is copied again instead of leaving a dead path', () => {
+test('a renamed set is copied again instead of leaving a dead path', async () => {
   // Build, rename the playlist, rebuild with skipAudio and the old manifest: the database
   // must reference a file that exists, so the renamed set's audio travels again.
   const { DatabaseSync } = require('node:sqlite');
@@ -545,13 +545,13 @@ test('a renamed set is copied again instead of leaving a dead path', () => {
   db.prepare("INSERT INTO playlist_tracks VALUES ('b',2,0)").run();
 
   const first = path.join(root, 'drive');
-  const built1 = buildUsbTree(db, ['a'], first);
+  const built1 = await buildUsbTree(db, ['a'], first);
   assert.strictEqual(built1.files[1], '/Contents/Set One/Tester - Alpha.mp3');
   assert.ok(fs.existsSync(path.join(first, 'Contents', 'Set One', 'Tester - Alpha.mp3')), 'the first write copies the audio');
 
   db.prepare("UPDATE playlists SET name='Set One Renamed' WHERE id='a'").run();
   const second = path.join(root, 'incremental');
-  const built2 = buildUsbTree(db, ['a', 'b'], second, {
+  const built2 = await buildUsbTree(db, ['a', 'b'], second, {
     skipAudio: new Set(['a']),
     knownPaths: new Map(Object.entries(built1.files)),
   });
@@ -562,7 +562,7 @@ test('a renamed set is copied again instead of leaving a dead path', () => {
 
   // unchanged set: skipped, and nothing is written for it
   const third = path.join(root, 'skip');
-  const built3 = buildUsbTree(db, ['a', 'b'], third, {
+  const built3 = await buildUsbTree(db, ['a', 'b'], third, {
     skipAudio: new Set(['a']),
     knownPaths: new Map(Object.entries(built2.files)),
   });

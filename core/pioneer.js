@@ -377,7 +377,7 @@ const safe = (s, max = 120) => String(s ?? '').replace(/[/\\:*?"<>|\u0000-\u001f
    the audio under Contents. Takes one playlist id or several: one device library, one
    playlist node per set, and a track that sits in two sets is copied once. Returns
    { dir, tracks, sets, playlists, bytes, anlz, names }. */
-function buildUsbTree(db, playlistIds, destDir, opts = {}) {
+async function buildUsbTree(db, playlistIds, destDir, opts = {}) {
   const ids = Array.isArray(playlistIds) ? playlistIds : [playlistIds];
   // an incremental update rebuilds the whole database but only carries the audio of the
   // sets that are not on the drive yet: their paths are already there and unchanged
@@ -435,8 +435,11 @@ function buildUsbTree(db, playlistIds, destDir, opts = {}) {
       const known = knownPaths.get(String(r.id)) || knownPaths.get(r.id) || '';
       if (!skipAudio.has(pid) || known !== relPath) {
         fs.mkdirSync(audioDir, { recursive: true });
-        fs.copyFileSync(r.path, path.join(audioDir, name));
+        // a 5 GB crate is five thousand synchronous copies: yield every few files so the
+        // server keeps answering while it builds
+        await new Promise((res, rej) => fs.copyFile(r.path, path.join(audioDir, name), (err) => (err ? rej(err) : res())));
         copied += 1;
+        if ((copied % 8) === 0) await new Promise((res) => setImmediate(res));
       }
       files[r.id] = relPath;
       const row = {

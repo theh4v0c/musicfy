@@ -3082,7 +3082,7 @@ async function renderSettings() {
         </div>
       </section>` : ''}
     <div class="set-grid">
-      <section class="set-card" data-tone="acc">
+      <section class="set-card set-wide" data-tone="acc">
         <h2>Model endpoint</h2>
         <p class="set-note">A language model turns one sentence into a structured request: key, BPM, year, genre, plays, count and order. MUSICFY sends the sentence and nothing else - never your library, your files or your listening history.</p>
         <p class="set-note">Two callers only. A&amp;R uses it when the request is a brief: a person, an age, an occasion, several likes ("a birthday set for a 7 year old who loves dinosaurs"). Ask uses it when the question is fuzzy ("something darker", "less vocals"). Everything else - genres, keys, tempo, years, counts - is parsed by the built-in rules, without a network call.</p>
@@ -3245,7 +3245,7 @@ async function renderSettings() {
         <p class="set-note">A track removed from the library later leaves its file on disk. Nothing here writes to your files.</p>
         <p class="set-note">A scan adds to the library. It does not forget the folders you scanned before.</p>
       </section>
-      <section class="set-card" data-tone="mute">
+      <section class="set-card set-wide" data-tone="mute">
         <h2>Maintenance</h2>
         <p class="set-note">Housekeeping for the library itself. Nothing here changes your files unless it says so.</p>
         <div class="set-tools">

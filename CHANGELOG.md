@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.24 — 2026-11-30
+
+- **Building a USB library no longer freezes the server.** The tree was copied with one
+  synchronous call per file; on a 5 GB crate that is thousands of blocking copies before the
+  zip even starts. Copies are asynchronous now, yielding every eight files, so the library
+  keeps answering while it builds.
+- **Two long Settings cards span the row** (model endpoint, maintenance): with Connect a
+  device and This app hidden in client mode they sat alone and left half a row empty.
+
 ## 0.8.23 — 2026-11-30
 
 - **The rest of the audit's design list.** Settings cards stretch to their row and put the

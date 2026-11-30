@@ -5831,7 +5831,7 @@ const server = http.createServer(async (req, res) => {
       if (!ids.length) return json(res, 404, { error: 'no DJ playlist has audio yet' });
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfusball-'));
       try {
-        const built = pioneer.buildUsbTree(db, ids, tmpDir, { skipAudio, knownPaths });
+        const built = await pioneer.buildUsbTree(db, ids, tmpDir, { skipAudio, knownPaths });
         if (!built.tracks) {
           fs.rmSync(tmpDir, { recursive: true, force: true });
           return json(res, 404, { error: add ? 'that set has no audio on disk yet' : 'no DJ playlist has audio yet' });
@@ -5871,7 +5871,7 @@ const server = http.createServer(async (req, res) => {
       const safe = (String(pl.name).replace(/[/\\:*?"<>|]+/g, '_').slice(0, 60) || 'playlist').trim();
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfusb-'));
       try {
-        const built = pioneer.buildUsbTree(db, pid, tmpDir);
+        const built = await pioneer.buildUsbTree(db, pid, tmpDir);
         if (!built.tracks) {
           fs.rmSync(tmpDir, { recursive: true, force: true });
           return json(res, 404, { error: 'nothing downloaded in this playlist yet' });
