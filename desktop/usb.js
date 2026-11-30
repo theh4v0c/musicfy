@@ -19,6 +19,33 @@ const { execFile } = require('node:child_process');
 const MANIFEST = 'MUSICFY-SETS.json';
 const PDB = path.join('PIONEER', 'rekordbox', 'export.pdb');
 
+/* A drive that rekordbox once managed still carries its own database files. Leaving them
+ * next to ours is what rekordbox reads as a corrupt playlist: exportExt.pdb (Device Library
+ * Plus), the encrypted exportLibrary.db, and the two sync ledgers. They are moved aside, not
+ * deleted, so nothing is lost. */
+const FOREIGN = [
+  path.join('PIONEER', 'rekordbox', 'exportExt.pdb'),
+  path.join('PIONEER', 'rekordbox', 'exportLibrary.db'),
+  path.join('PIONEER', 'rekordbox', 'exportLibrary.db-shm'),
+  path.join('PIONEER', 'rekordbox', 'exportLibrary.db-wal'),
+  path.join('PIONEER', 'rekordbox', 'playlists3.sync'),
+  path.join('PIONEER', 'rekordbox', 'playlists3Plus.sync'),
+];
+
+function quarantine(stickDir, stamp) {
+  const moved = [];
+  for (const rel of FOREIGN) {
+    const from = path.join(stickDir, rel);
+    if (!fs.existsSync(from)) continue;
+    try { fs.renameSync(from, `${from}.bak-${stamp}`); moved.push(rel); } catch { /* locked */ }
+  }
+  return moved;
+}
+
+const freeBytes = (dir) => {
+  try { const s = fs.statfsSync(dir); return s.bavail * s.bsize; } catch { return Infinity; }
+};
+
 const readJson = (file) => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 };
@@ -81,13 +108,23 @@ async function addSet({ base, stickDir, playlistId, onProgress }) {
   const tmp = path.join(os.tmpdir(), `musicfy-usb-${Date.now()}.zip`);
   try {
     await download(url, tmp, onProgress);
-    const pdb = path.join(stickDir, PDB);
-    if (fs.existsSync(pdb)) {
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      fs.copyFileSync(pdb, `${pdb}.bak-${stamp}`);
+    const size = fs.statSync(tmp).size;
+    if (freeBytes(stickDir) < size * 1.05) {
+      return { ok: false, code: 'space', message: 'not enough space on the drive' };
     }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const pdb = path.join(stickDir, PDB);
+    const backup = fs.existsSync(pdb) ? `${pdb}.bak-${stamp}` : null;
+    if (backup) fs.copyFileSync(pdb, backup);
+    quarantine(stickDir, stamp);
     if (onProgress) onProgress({ phase: 'extract', pct: 0 });
-    await unzip(tmp, stickDir);
+    try {
+      await unzip(tmp, stickDir);
+    } catch (e) {
+      // a half-written database is the one failure that leaves a drive unreadable
+      if (backup) { try { fs.copyFileSync(backup, pdb); } catch { /* nothing more to do */ } }
+      throw e;
+    }
   } catch (e) {
     return { ok: false, code: e.code || 'failed', message: String(e.message || e) };
   } finally {
@@ -110,11 +147,14 @@ async function writeLibrary({ base, stickDir, ids = [], onProgress }) {
     await download(`${base}/api/export/usb.zip${q}`, tmp, onProgress);
     const size = fs.statSync(tmp).size;
     if (size < 1024) return { ok: false, code: 'empty', message: 'the export came back empty' };
-    const pdb = path.join(stickDir, PDB);
-    if (fs.existsSync(pdb)) {
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      fs.copyFileSync(pdb, `${pdb}.bak-${stamp}`);
+    if (freeBytes(stickDir) < size * 1.05) {
+      return { ok: false, code: 'space', message: 'not enough space on the drive' };
     }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const pdb = path.join(stickDir, PDB);
+    const backup = fs.existsSync(pdb) ? `${pdb}.bak-${stamp}` : null;
+    if (backup) fs.copyFileSync(pdb, backup);
+    quarantine(stickDir, stamp);
     if (onProgress) onProgress({ phase: 'extract', pct: 0 });
     await unzip(tmp, stickDir);
   } catch (e) {

@@ -17,7 +17,13 @@
 
 const PAGE = 4096;
 const HEAD = 0x28;               // file/page header is 40 bytes
-const T = { TRACK: 0x00, GENRE: 0x01, ARTIST: 0x02, ALBUM: 0x03, LABEL: 0x04, KEY: 0x05, COLOR: 0x06, PLAYLIST: 0x07, ENTRY: 0x08, ARTWORK: 0x0d };
+const T = { TRACK: 0x00, GENRE: 0x01, ARTIST: 0x02, ALBUM: 0x03, LABEL: 0x04, KEY: 0x05, COLOR: 0x06,
+  PLAYLIST: 0x07, ENTRY: 0x08, ARTWORK: 0x0d };
+/* A device library declares twenty tables, in this order, every one of them present. A player
+   scans for the type it wants, but rekordbox indexes the header array by position: seven
+   tables listed as 1,2,3,5,7,8,0 made it read genres as tracks and label the playlists
+   CORRUPTED. The tables we do not use are written empty. */
+const TABLE_TYPES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
 /* ---------------- DeviceSQL strings ---------------- */
 
@@ -308,13 +314,18 @@ function buildPdb({ tracks, playlists }) {
     tables.push({ type, first, last: first + chunks.length });
   };
 
-  pushTable(T.GENRE, tracks.genres.map((g) => nameRow(g.id, g.name, T.GENRE)));
-  pushTable(T.ARTIST, tracks.artists.map((a) => artistRow(a)));
-  pushTable(T.ALBUM, tracks.albums.map((a) => albumRow(a)));
-  pushTable(T.KEY, tracks.keys.map((k) => nameRow(k.id, k.name, T.KEY)));
-  pushTable(T.PLAYLIST, playlists.nodes.map(playlistRow));
-  pushTable(T.ENTRY, playlists.entries.map(entryRow));
-  pushTable(T.TRACK, tracks.rows.map(trackRow));
+  const rowsFor = {
+    [T.TRACK]: () => tracks.rows.map(trackRow),
+    [T.GENRE]: () => tracks.genres.map((g) => nameRow(g.id, g.name, T.GENRE)),
+    [T.ARTIST]: () => tracks.artists.map((a) => artistRow(a)),
+    [T.ALBUM]: () => tracks.albums.map((a) => albumRow(a)),
+    [T.KEY]: () => tracks.keys.map((k) => nameRow(k.id, k.name, T.KEY)),
+    [T.PLAYLIST]: () => playlists.nodes.map(playlistRow),
+    [T.ENTRY]: () => playlists.entries.map(entryRow),
+  };
+  for (const type of TABLE_TYPES) {
+    pushTable(type, rowsFor[type] ? rowsFor[type]() : []);
+  }
 
   const total = pages.length;
   pages[0] = headerPage(total, tables);

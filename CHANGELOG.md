@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.21 — 2026-11-30
+
+- **rekordbox called the playlists corrupt because the database had seven tables.** A device
+  library declares twenty tables in type order (`0…19`); ours wrote the seven we use, listed
+  as `1,2,3,5,7,8,0`. A player scans for the type it wants and tolerated it; rekordbox
+  indexes that array by position, so it read genres as tracks. Every table is now declared,
+  in order, unused ones empty. Our file: 20 tables, `0…19`.
+- **A drive that rekordbox used to manage no longer fights ours.** `exportExt.pdb`, the
+  encrypted `exportLibrary.db`, and the two `playlists3*.sync` ledgers are moved aside
+  (`.bak-<date>`) before the write. Leaving them next to a foreign `export.pdb` is another
+  way rekordbox reports a corrupt playlist.
+- **A failed extraction restores the database.** `export.pdb` is copied aside before the
+  archive is opened, and copied back if the extraction throws, so an interrupted write cannot
+  leave a drive unreadable.
+- **Free space is checked first.** A 5 GB write onto a full drive failed halfway; it now
+  refuses before touching anything.
+
 ## 0.8.20 — 2026-11-27
 
 - **A long write shows a progress bar.** The toast that reports "Writing to the drive" now
