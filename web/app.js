@@ -3057,7 +3057,6 @@ async function renderSettings() {
   const s = d.settings || {};
   const l = d.llm || {};
   v.innerHTML = `<h1 class="sr-only">Settings</h1>
-    <p class="page-sub">You, the library, the model endpoint and how downloads behave.</p>
     <div class="set-wrap">
         <div class="set-group-title">This library</div>
 <section class="set-card set-mode" data-tone="acc">
@@ -3091,9 +3090,7 @@ async function renderSettings() {
     <div class="set-grid">
       <section class="set-card set-wide" data-tone="acc">
         <h2>Model endpoint</h2>
-        <p class="set-note">A language model turns one sentence into a structured request: key, BPM, year, genre, plays, count and order. MUSICFY sends the sentence and nothing else - never your library, your files or your listening history.</p>
-        <p class="set-note">Two callers only. A&amp;R uses it when the request is a brief: a person, an age, an occasion, several likes ("a birthday set for a 7 year old who loves dinosaurs"). Ask uses it when the question is fuzzy ("something darker", "less vocals"). Everything else - genres, keys, tempo, years, counts - is parsed by the built-in rules, without a network call.</p>
-        <p class="set-note">Without an endpoint both fall back to those rules, which cover the explicit requests and miss the conversational ones. Covers, metadata, search inside your library, downloads and playback never use it.</p>
+        <p class="set-note">Optional. Lets A&amp;R and Ask turn a sentence into a request; without it they use the built-in rules.</p>
         <div class="llm-row">
           <p class="set-note llm-status" id="set-llm-status" data-tone="idle"><span class="llm-dot" data-state="idle"></span> <span>Checking...</span></p>
           <div class="llm-actions">
@@ -3105,6 +3102,12 @@ async function renderSettings() {
         <label>Model<input id="set-llm-model" list="set-llm-models" autocomplete="off" value="${esc(s.llm_model || l.model || '')}" placeholder="model name"></label>
         <datalist id="set-llm-models"></datalist>
         <p class="set-note" id="set-llm-models-note" hidden></p>
+        <details class="set-more">
+          <summary>How this works</summary>
+          <p class="set-note">A language model turns one sentence into a structured request: key, BPM, year, genre, plays, count and order. MUSICFY sends the sentence and nothing else - never your library, your files or your listening history.</p>
+          <p class="set-note">Two callers only. A&amp;R uses it when the request is a brief: a person, an age, an occasion, several likes ("a birthday set for a 7 year old who loves dinosaurs"). Ask uses it when the question is fuzzy ("something darker", "less vocals"). Everything else - genres, keys, tempo, years, counts - is parsed by the built-in rules, without a network call.</p>
+          <p class="set-note">Without an endpoint both fall back to those rules, which cover the explicit requests and miss the conversational ones. Covers, metadata, search inside your library, downloads and playback never use it.</p>
+        </details>
         <label>API key<input id="set-llm-key" type="password" placeholder="${l.has_key ? 'stored, leave blank to keep' : 'not set'}"></label>
         <div class="set-save"><button class="btn btn-ghost" data-save type="button">${tr('Save')}</button><span class="set-note" data-save-msg role="status" aria-live="polite"></span></div>
       </section>

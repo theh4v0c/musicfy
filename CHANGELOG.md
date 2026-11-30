@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.29 — 2026-11-30
+
+- **Settings no longer opens with a sentence about itself.** "You, the library, the model
+  endpoint and how downloads behave." restated the page title, the same filler the Playlists
+  page had.
+- **The model endpoint card is a control again, not an essay.** Five paragraphs of
+  explanation sat between the heading and the first field; the card now opens with one line
+  and the status, and the explanation is one collapsed line: "How this works".
+- **The mode row stacks on a phone.** Title on its own line, Listener/DJ beneath it, instead
+  of the switch being pushed to the far edge with a dead gap in the middle.
+
 ## 0.8.28 — 2026-11-30
 
 - **The Settings row in the rail spans the rail.** It was a 114px stub under a full-width
