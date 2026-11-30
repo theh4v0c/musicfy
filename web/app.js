@@ -1414,7 +1414,15 @@ async function renderHome() {
     }
     if (note) {
       const fact = String(g.fact || g.sub || '').replace(/\s*·\s*$/, '');
-      note.innerHTML = fact ? `<span class="mast-fact">${esc(fact)}</span>` : '';
+      const act = g.action && Array.isArray(g.action.tracks) && g.action.tracks.length ? g.action : null;
+      if (fact && act) {
+        // the fact is the control: pressing it plays what the sentence just described
+        note.innerHTML = `<button class="mast-fact" id="mast-fact-go" type="button"><b>${esc(fact)}</b> <i>${tr(act.kind === 'hour' ? 'Play this hour' : 'Play a stranger')}</i></button>`;
+        const go = document.getElementById('mast-fact-go');
+        if (go) go.onclick = () => playList(act.tracks, 0, false, act.kind === 'hour' ? 'This hour' : 'Strangers');
+      } else {
+        note.innerHTML = fact ? `<span class="mast-fact">${esc(fact)}</span>` : '';
+      }
     }
     // the greeting already counts this week's additions; the library list may not be
     // loaded yet when the tiles first render
@@ -8261,6 +8269,7 @@ async function renderKids(tab) {
         </div>
       </div>
     </section>
+    <div class="kids-lucky" id="kids-lucky" hidden></div>
     <div class="sec-title">${tr('Your lists')} <small>${data.playlists.length}</small></div>
     <div class="kids-feature${data.playlists.length === 1 ? ' one' : ''}" id="kids-lists"></div>
     <div class="sec-title">${tr('Albums')} <small>${albums.length}</small> <button class="kids-see" id="see-albums" type="button">${tr('See all')}</button></div>
@@ -8270,6 +8279,20 @@ async function renderKids(tab) {
     ${recent.length ? `<div class="sec-title">${tr('Recently played')}</div><div class="kids-rows kids-rows-two" id="kids-recent"></div>` : ''}`;
 
   $('kids-mix').onclick = () => playShuffle(tracks.slice());
+  // one song from her own lists, the same all day: the pick is the game
+  (async () => {
+    const lucky = await api('/api/kids/lucky', { nocache: true }).catch(() => null);
+    const host = document.getElementById('kids-lucky');
+    if (!lucky || !lucky.track || !host || !document.body.contains(host)) return;
+    const t = lucky.track;
+    host.innerHTML = `<img class="kids-lucky-art" src="/api/cover-album/${encodeURIComponent(t.album || '')}?s=120&v=${state.artV || 0}" alt="">
+      <div class="kids-lucky-t"><span>${tr("Today's lucky song")}</span><b>${esc(t.title)}</b><i>${esc(t.artist || '')}</i></div>
+      <button class="kids-disc" type="button" aria-label="${esc(tr('Play'))}">${IC.play}</button>`;
+    const img = host.querySelector('img');
+    if (img) img.onerror = () => { img.style.visibility = 'hidden'; };
+    host.querySelector('button').onclick = () => playAll([t]);
+    host.hidden = false;
+  })();
   const listsHost = $('kids-lists');
   for (const p of data.playlists) listsHost.appendChild(listCard(p));
   const albumsHost = $('kids-albums');
@@ -8325,6 +8348,16 @@ async function loadPlaylists() {
     } catch {}
     await loadPlaylists();
     try { await syncLikes(); } catch {}
+    // an update that nobody has to look for: one dot on the gear, no dialog, no banner
+    setTimeout(async () => {
+      try {
+        const u = await api('/api/update/status?check=1', { nocache: true });
+        const behind = u && (Number(u.behind) > 0 || u.pending_restart);
+        const gear = document.getElementById('top-settings');
+        if (behind && gear) gear.dataset.dot = '1';
+        if (behind) state.updateReady = true;
+      } catch {}
+    }, 6000);
     paintPill();
     try { await syncKidsEntry(); } catch {}
     // do not stomp a view the user opened while boot was loading playlists

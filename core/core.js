@@ -4016,7 +4016,32 @@ const server = http.createServer(async (req, res) => {
       const seed = Math.abs(hour * 7 + day) % Math.max(1, candidates.length);
       // a track that just played is the most alive thing we know, so it wins
       const fresh = last && nowTs - last.played_at < 3 * 3600 ? candidates[0] : null;
-      const music = fresh || candidates[seed] || (topHour ? `${String(topHour.h).padStart(2, '0')}:00 is your hour.` : '');
+
+      // Two of these facts can be *acted on*, and those alternate by the day: what you play
+      // at this hour, and one of the tracks you own and have never played. A fact you can
+      // press is worth more than a sentence.
+      const atThisHour = new Map();
+      for (const r of db.prepare(`SELECT l.played_at ts, t.id, t.title, t.artist, t.album FROM listens l JOIN tracks t ON t.id=l.track_id
+        WHERE l.played_at >= ? ${child}`).all(nowTs - 180 * 86400)) {
+        if (localHour(r.ts) === hour) atThisHour.set(r.id, r);
+      }
+      const strangerRows = db.prepare(`SELECT t.* FROM tracks t
+        WHERE EXISTS (SELECT 1 FROM files f WHERE f.track_id=t.id AND f.tier='owned')
+          AND NOT EXISTS (SELECT 1 FROM listens l WHERE l.track_id=t.id)
+        ORDER BY t.id`).all();
+      const trackCount = db.prepare('SELECT COUNT(*) c FROM tracks').get().c;
+      let action = null;
+      if (day % 2 === 0 && atThisHour.size >= 2) {
+        const list = [...atThisHour.values()].slice(0, 12);
+        action = { kind: 'hour', tracks: list.map((r) => db.prepare('SELECT * FROM tracks WHERE id=?').get(r.id)).filter(Boolean) };
+        candidates.unshift(`At this hour you play ${atThisHour.get([...atThisHour.keys()][0]).artist}.`);
+      } else if (strangerRows.length) {
+        const startAt = day % strangerRows.length;
+        const list = strangerRows.slice(startAt).concat(strangerRows.slice(0, startAt)).slice(0, 10);
+        action = { kind: 'stranger', tracks: list };
+        candidates.unshift(`${strangerRows.length} of ${trackCount} tracks never played.`);
+      }
+      const music = (action ? candidates[0] : (fresh || candidates[seed])) || (topHour ? `${String(topHour.h).padStart(2, '0')}:00 is your hour.` : '');
       const sub = [music, weatherLine].filter(Boolean).join(' · ');
       const line = weatherLine;
       const fact = music;
@@ -4045,6 +4070,8 @@ const server = http.createServer(async (req, res) => {
       } : null;
       return json(res, 200, {
         name, part, hour, weather, city, sub, line, fact, last: lastOut,
+        // a fact worth a press: the hour's tracks, or ten of the ones never played
+        action: action ? { kind: action.kind, tracks: action.tracks } : null,
         // what this listener usually reaches for at this hour: useful, not decorative
         hourFamily: hourFamily ? { family: hourFamily.f, count: hourFamily.n } : null,
         session, compatible,
@@ -5357,6 +5384,22 @@ const server = http.createServer(async (req, res) => {
     }
 
     // discovery: real signals, not "never played = new". A bulk import would fool that.
+    // one song from the child's own lists, chosen by the date and preferring what she has
+    // not heard yet
+    if (u.pathname === '/api/kids/lucky') {
+      const day = Math.floor(Date.now() / 86400000);
+      const rows = db.prepare(`SELECT t.*, (SELECT COUNT(*) FROM listens l WHERE l.track_id=t.id) plays
+        FROM tracks t
+        WHERE EXISTS (SELECT 1 FROM files f WHERE f.track_id=t.id AND f.tier='owned')
+          AND EXISTS (SELECT 1 FROM playlist_tracks pt JOIN playlists p ON p.id=pt.playlist_id
+                      WHERE pt.track_id=t.id AND COALESCE(p.kids,0)=1)
+        ORDER BY t.id`).all();
+      if (!rows.length) return json(res, 200, { track: null });
+      const fresh = rows.filter((r) => !r.plays);
+      const pool = fresh.length ? fresh : rows;
+      return json(res, 200, { track: pool[day % pool.length], unplayed: fresh.length > 0, pool: pool.length });
+    }
+
     if (u.pathname === '/api/discover') {
       const owned = `EXISTS (SELECT 1 FROM files f WHERE f.track_id=t.id AND f.tier='owned')`;
       const sel = `SELECT t.*, 1 AS owned, f.bitrate, r.rung, r.quality

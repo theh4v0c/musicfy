@@ -1920,3 +1920,23 @@ body.kids .kids-title-tab { display: inline; }
 body.kids .btn { min-height: var(--h-touch); font-size: var(--fs-action); }
 body.kids .btn-primary { min-height: calc(var(--h-touch) + 4px); }
 body.kids .kids-back { min-height: var(--h-touch); }
+
+/* the greeting's fact is the control it describes */
+button.mast-fact { display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 0;
+  border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+button.mast-fact b { font-weight: 600; color: var(--fg-soft); }
+button.mast-fact i { font-style: normal; color: var(--acc); white-space: nowrap; }
+button.mast-fact:hover b { color: var(--fg); }
+
+/* the child's one pick of the day */
+.kids-lucky { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; padding: 12px;
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg-elev); }
+.kids-lucky-art { width: 64px; height: 64px; border-radius: var(--r-sm); object-fit: cover; flex: none; background: var(--bg-elev2); }
+.kids-lucky-t { min-width: 0; flex: 1; }
+.kids-lucky-t span { font-size: var(--fs-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-mute); }
+.kids-lucky-t b { display: block; font-size: var(--fs-card); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kids-lucky-t i { font-style: normal; font-size: var(--fs-note); color: var(--fg-soft); }
+
+/* an update the user did not have to ask about: a dot, not a dialog */
+#top-settings[data-dot]::before { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--bg); }

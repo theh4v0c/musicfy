@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.37 — 2026-11-30
+
+- **The greeting under the name is now a fact you can press.** The mast already rotated
+  observations; the two that can be acted on now alternate by the day and become the control:
+  - "At this hour you play {artist}." → plays the tracks you actually play at this hour.
+  - "1,280 of 2,529 tracks never played." → plays ten of them you have never heard.
+  A fact with no action still renders as text, and a session that just played something keeps
+  the "you left off on" line. Measured payload: `kind: stranger`, 10 tracks starting with
+  Polynation, Marlon Penn — Sufi Pt II" — and `1280 of 2529 tracks never played`.
+- **Kids home has a lucky song of the day.** One track from her own lists, chosen by the date
+  and preferring what she has not heard, with a cover and one 44px play. Same pick all day, so
+  the household can all get it. Measured: unplayed track, 14 in the pool.
+- **An update shows up by itself.** Six seconds after boot the app asks the update endpoint
+  once; if the server is behind or waiting for a restart, the Settings gear gets a dot and the
+  state stays in memory for the Settings page. No dialog, no banner, nothing that interrupts.
+
 ## 0.8.36 — 2026-11-30
 
 The two adult leaks in Kids mode, and the kid scale, from the 0.8.35 audit.
