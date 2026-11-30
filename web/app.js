@@ -4492,7 +4492,8 @@ async function loadArReco(force = false) {
   host.hidden = false;
   host.innerHTML = `<div class="sec-title">${tr('For you now')}</div><div class="ladder-state">${tr('Choosing picks…')}</div>`;
   try {
-    const d = await api('/api/recommend?limit=8&days=30', { nocache: true });
+    // a fresh seed per fetch: the same pool, a different cut, so "for you now" moves
+    const d = await api(`/api/recommend?limit=8&days=30&seed=${Math.floor(Date.now() / 1000)}`, { nocache: true });
     state.arReco = { at: Date.now(), picks: d.picks || [] };
     if (!document.body.contains(host)) return;
     paintArReco(host, state.arReco.picks);

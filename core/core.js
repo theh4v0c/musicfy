@@ -4270,7 +4270,10 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/recommend') {
       const days = Math.min(Number(u.searchParams.get('days') || 30), 365);
       const limit = Math.min(Number(u.searchParams.get('limit') || 40), 100);
-      return json(res, 200, recommend.build(db, { days, limit, avoid: tasteAvoid(), includeChildren: tasteIncludeChildren() }));
+      // a seed lets an explicit refresh cut a different list from the same pool; without
+      // one the answer is deterministic, which is what keeps a weekly playlist stable
+      const seed = Number(u.searchParams.get('seed') || 0) || 0;
+      return json(res, 200, recommend.build(db, { days, limit, avoid: tasteAvoid(), includeChildren: tasteIncludeChildren(), seed }));
     }
     // Flow: one-tap infinite mix. discovery=0 (safe rotation) .. 100 (all unheard), genre optional.
     if (u.pathname === '/api/flow') {

@@ -4,20 +4,43 @@
 // feature proximity (genre family, key, tempo). No model required, so it cannot drift.
 const { camelotOf, harmonicScore } = require('./harmonic');
 
-function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [], includeChildren = false } = {}) {
+/* Deterministic PRNG: the same seed gives the same list, so a weekly playlist is stable,
+ * while a fresh seed on an explicit refresh gives a different cut of the same quality. */
+function rng(seed) {
+  let t = (Number(seed) || 1) >>> 0;
+  return () => {
+    t += 0x6D2B79F5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [], includeChildren = false, seed = 0 } = {}) {
   const now = Math.floor(Date.now() / 1000);
   const since = now - days * 86400;
 
   // 1. what is playing now. Children's music is played for a child, not chosen: unless
   // the setting says otherwise it is not evidence about this listener's taste.
   const childClause = includeChildren ? '' : "AND COALESCE(t.genre_family,'') != 'children'";
-  const recent = db.prepare(`SELECT l.track_id id, COUNT(*) plays FROM listens l
+  // ORDER BY last: the old query had no order, so the same arbitrary forty rows were the
+  // seeds on every call, which is a recommendation that never moves
+  const recent = db.prepare(`SELECT l.track_id id, COUNT(*) plays, MAX(l.played_at) last FROM listens l
     JOIN tracks t ON t.id=l.track_id
-    WHERE l.played_at >= ? ${childClause} GROUP BY l.track_id`).all(since);
+    WHERE l.played_at >= ? ${childClause} GROUP BY l.track_id ORDER BY last DESC`).all(since);
   const recentWeight = new Map(recent.map((r) => [r.id, r.plays]));
+  const lastPlay = new Map(recent.map((r) => [r.id, r.last]));
+
+  // the taste profile reads a longer window than "what is playing now", and no single track
+  // counts more than three times: one track on repeat was deciding the whole page
+  const profileSince = now - Math.max(days, 90) * 86400;
+  const profileRows = db.prepare(`SELECT l.track_id id, COUNT(*) plays FROM listens l
+    JOIN tracks t ON t.id=l.track_id
+    WHERE l.played_at >= ? ${childClause} GROUP BY l.track_id`).all(profileSince);
+  const profileWeight = new Map(profileRows.map((r) => [r.id, Math.min(3, r.plays)]));
 
   // 2. what used to play with it, from the historical co-listening graph
-  const seeds = recent.map((r) => r.id).slice(0, 40);
+  const seeds = recent.slice(0, 40).map((r) => r.id);
   const neighbours = new Map();
   for (const id of seeds) {
     const t = db.prepare('SELECT artist FROM tracks WHERE id=?').get(id);
@@ -38,20 +61,26 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
       (SELECT COUNT(*) FROM files f WHERE f.track_id=t.id AND f.tier='owned') owned
     FROM tracks t`).all();
 
-  // taste profile from the last few weeks: dominant family, tempo band, key
-  const played = pool.filter((p) => recentWeight.has(p.id) && p.owned
+  // taste profile: families and tempo over the longer window, each track capped at three
+  const played = pool.filter((p) => profileWeight.has(p.id) && p.owned
     && (includeChildren || p.genre_family !== 'children'));
   const famCount = {};
-  let bpmSum = 0, bpmN = 0;
+  let bpmSum = 0, bpmW = 0;
   const keys = [];
   for (const p of played) {
-    if (p.genre_family) famCount[p.genre_family] = (famCount[p.genre_family] || 0) + (recentWeight.get(p.id) || 1);
-    if (p.bpm) { bpmSum += p.bpm; bpmN += 1; }
+    const w = profileWeight.get(p.id) || 1;
+    if (p.genre_family) famCount[p.genre_family] = (famCount[p.genre_family] || 0) + w;
+    if (p.bpm) { bpmSum += p.bpm * w; bpmW += w; }
     const c = camelotOf(p.key, p.key_scale);
     if (c) keys.push(c);
   }
-  const topFamily = Object.entries(famCount).sort((a, b) => b[1] - a[1])[0];
-  const avgBpm = bpmN ? bpmSum / bpmN : null;
+  const famRanked = Object.entries(famCount).sort((a, b) => b[1] - a[1]);
+  const topFamily = famRanked[0];
+  // three families, scaled: a second family the listener actually plays is a recommendation,
+  // not noise, and it stops one family from deciding every row
+  const famTop = topFamily ? topFamily[1] : 0;
+  const famScore = new Map(famRanked.slice(0, 3).map(([f, n]) => [f, famTop ? n / famTop : 0]));
+  const avgBpm = bpmW ? bpmSum / bpmW : null;
 
   const playlisted = excludePlaylisted
     ? new Set(db.prepare('SELECT DISTINCT track_id id FROM playlist_tracks').all().map((r) => r.id))
@@ -66,15 +95,17 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
     if (playlisted && playlisted.has(p.id)) continue;         // weekly list must surface something new
     // artist, album, title, genre and family, so "reggaeton" in a genre column counts
     if (avoidList.length && exclude.matches(avoidList, p)) continue;
-    const playedRecently = recentWeight.get(p.id);
-    if (playedRecently && playedRecently > 1) continue;       // do not just repeat the current rotation
+    // anything heard in the last two weeks is what is already in the ear: recommending it
+    // back is the "too focused on the last few played" complaint
+    if (p.last && now - p.last < 14 * 86400) continue;
     let score = 0;
     const reasons = [];
 
     const edge = p.artist ? neighbours.get(p.artist) : 0;
     if (edge) { const v = (edge / maxEdge) * 34; score += v; reasons.push('played alongside your recent tracks'); }
 
-    if (topFamily && p.genre_family === topFamily[0]) { score += 18; reasons.push(`same family as what you play now (${topFamily[0]})`); }
+    const fam = p.genre_family ? famScore.get(p.genre_family) : 0;
+    if (fam) { score += 18 * fam; reasons.push(`a family you play (${p.genre_family})`); }
     // a family you do not play is not a recommendation, it is a library row
     else if (p.genre_family && !famCount[p.genre_family]) score -= 22;
     if (avgBpm && p.bpm) {
@@ -95,7 +126,11 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
     scored.push({ ...p, score: Math.round(score), reasons });
   }
 
-  scored.sort((a, b) => b.score - a.score);
+  // a fresh seed varies the cut without lowering the bar: quality times a small random
+  // factor, so a refresh gives a different list from the same good pool
+  const rand = rng(seed);
+  for (const p of scored) p.key = p.score * (0.8 + 0.4 * rand());
+  scored.sort((a, b) => b.key - a.key);
   /* A list of fifteen tracks by four artists is a playlist of those artists, not a
      recommendation. Keep the first ten to one track per artist, then allow a second
      only when the pool would otherwise run dry. */

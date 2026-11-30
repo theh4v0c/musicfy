@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.27 — 2026-11-30
+
+- **The recommendation stopped repeating itself.** Three causes, all in `recommend.build`:
+  - The seed list had **no ORDER BY**, so the same arbitrary forty tracks seeded the
+    co-listening graph on every call. It is ordered by most recently played now.
+  - A track played **once** in the window was allowed back into the list; anything heard in
+    the last 14 days is excluded now, not just repeated tracks.
+  - The output was a pure sort, so identical input gave an identical list. A `seed` now
+    multiplies each score by 0.8–1.2 and re-sorts: a refresh cuts a different list from the
+    same quality pool, while a weekly playlist (no seed) stays stable.
+- **The profile is no longer decided by the last few tracks.** Families and tempo now read a
+  90-day window with each track capped at three plays, and the top **three** families are
+  scored rather than only the dominant one. One track on repeat was setting the BPM and the
+  family for the whole page.
+
 ## 0.8.26 — 2026-11-30
 
 - **An action no longer throws you back to the top of the page.** Every re-render replaced
