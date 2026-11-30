@@ -1181,7 +1181,7 @@ function openPlaylistMenu(p, x, y) {
       const name = await uiPrompt(tr('Rename playlist:'), p.name); if (!name) return;
       await api(`/api/playlists/${encodeURIComponent(p.id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
       afterWrite(); await loadPlaylists(); toast('Renamed');
-      if (state.playlistId === p.id) openPlaylist(p.id, false);
+      if (state.playlistId === p.id) refreshView();
       return;
     }
 
@@ -5759,16 +5759,39 @@ async function renderAlbum(name, push = true) {
 }
 
 /* re-render whatever view is active, after data changes */
+/* An action that re-renders must not also throw the page back to the top: keep both
+   scroll containers across the swap and restore them once the new DOM exists. */
+function keepScroll(fn) {
+  const view = document.getElementById('view');
+  const list = document.getElementById('songs-list');
+  const v = view ? view.scrollTop : 0;
+  const l = list ? list.scrollTop : 0;
+  const done = fn();
+  const restore = () => {
+    const v2 = document.getElementById('view');
+    if (v2) v2.scrollTop = v;
+    const l2 = document.getElementById('songs-list');
+    if (l2) l2.scrollTop = l;
+  };
+  restore();
+  // a render that awaits data replaces the nodes after the first paint
+  if (done && typeof done.then === 'function') done.then(() => setTimeout(restore, 0)).catch(() => {});
+  return done;
+}
+
 function refreshView() {
-  if (state.view === 'songs') renderSongs(false);
-  else if (state.view === 'search') renderSearch();
-  else if (state.view === 'playlist' && state.playlistId) openPlaylist(state.playlistId, false);
-  else if (state.view === 'liked') renderLiked();
-  else if (state.view === 'artist' && state.artistName) renderArtist(state.artistName, false);
-  else if (state.view === 'album' && state.albumName) renderAlbum(state.albumName, false);
-  else if (state.view === 'library') renderLibrary();
-  else if (state.view === 'djexport') renderDjExport();
-  else if (state.view === 'home') renderHome();
+  return keepScroll(() => refreshViewNow());
+}
+function refreshViewNow() {
+  if (state.view === 'songs') return renderSongs(false);
+  if (state.view === 'search') return renderSearch();
+  if (state.view === 'playlist' && state.playlistId) return openPlaylist(state.playlistId, false);
+  if (state.view === 'liked') return renderLiked();
+  if (state.view === 'artist' && state.artistName) return renderArtist(state.artistName, false);
+  if (state.view === 'album' && state.albumName) return renderAlbum(state.albumName, false);
+  if (state.view === 'library') return renderLibrary();
+  if (state.view === 'djexport') return renderDjExport();
+  if (state.view === 'home') return renderHome();
 }
 
 /* row selection: single click selects, double click plays */

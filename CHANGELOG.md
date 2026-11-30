@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.26 — 2026-11-30
+
+- **An action no longer throws you back to the top of the page.** Every re-render replaced
+  the scroll container, so renaming a playlist, saving a card or any task that refreshed the
+  view put you at the top of it. `refreshView()` now keeps both scroll containers (the page
+  and the Songs list) across the swap, including renders that wait for data, and the playlist
+  rename goes through it instead of rebuilding the page directly.
+
 ## 0.8.25 — 2026-11-30
 
 - **The Playlists page has a header instead of three labels and a sentence.** It opened with
