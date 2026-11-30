@@ -5563,14 +5563,20 @@ const server = http.createServer(async (req, res) => {
       }
       // known family first. 'Tim Green' the house producer and 'Tim Green' the Death guitarist
       // are one string, so the genre column is the only thing that separates their neighbours
-      // a kids queue must never come back empty if the child's playlists hold anything
-      if (!kept.length && kidsSession) {
-        const again = db.prepare(`SELECT t.*, (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable, f.bitrate, r.rung, r.quality
+      // fill the rest of a kids queue from the child's own playlists: same family first,
+      // then whatever else the child is allowed to hear
+      if (kidsSession && kept.length < RADIO_TARGET && kidsIds.size) {
+        const ids = [...kidsIds];
+        const rows = db.prepare(`SELECT t.*, (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable, f.bitrate, r.rung, r.quality
           FROM tracks t JOIN files f ON f.track_id=t.id AND f.tier='owned'
           LEFT JOIN resolutions r ON r.track_id=t.id
-          WHERE t.id != ? AND t.id IN (${[...kidsIds].map(() => '?').join(',') || 'NULL'}) ORDER BY RANDOM() LIMIT 15`)
-          .all(tid, ...[...kidsIds]);
-        kept.push(...again);
+          WHERE t.id != ? AND t.id IN (${ids.map(() => '?').join(',')}) ORDER BY RANDOM() LIMIT ?`)
+          .all(tid, ...ids, RADIO_TARGET * 4);
+        for (const r of rows) {
+          if (kept.length >= RADIO_TARGET) break;
+          if (have.has(r.id)) continue;
+          kept.push(r); have.add(r.id);
+        }
       }
       if (fam) kept.sort((a, b) => (a.genre_family === fam ? 0 : 1) - (b.genre_family === fam ? 0 : 1));
       return json(res, 200, kept);
