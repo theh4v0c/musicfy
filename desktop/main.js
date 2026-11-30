@@ -10,7 +10,7 @@
  *   ~/Music/MUSICFY                         downloads and anything the app writes
  *   <their own folders>                     scanned in place, never copied
  */
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, Notification, powerSaveBlocker, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, Notification, powerSaveBlocker, session, screen } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -368,9 +368,15 @@ function remoteFailed(url) {
 }
 
 function createWindow(withBridge = true) {
+  // the default size has to fit the screen it opens on: 1360x900 on a 1080p display with the
+  // menu bar and the Dock left the player bar under the Dock and the window off the bottom
+  const wa = (() => { try { return screen.getPrimaryDisplay().workAreaSize; } catch { return { width: 1440, height: 900 }; } })();
+  const width = Math.min(1360, Math.max(960, wa.width - 40));
+  const height = Math.min(900, Math.max(620, wa.height - 40));
   win = new BrowserWindow({
-    width: 1360,
-    height: 900,
+    width,
+    height,
+    center: true,
     minWidth: 960,
     minHeight: 620,
     show: false,

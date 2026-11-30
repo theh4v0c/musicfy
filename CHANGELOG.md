@@ -10,6 +10,9 @@
   and the status, and the explanation is one collapsed line: "How this works".
 - **The mode row stacks on a phone.** Title on its own line, Listener/DJ beneath it, instead
   of the switch being pushed to the far edge with a dead gap in the middle.
+- **The window fits the screen it opens on.** It was created at a fixed 1360x900; on a 1080p
+  display with the menu bar and Dock that put the player bar under the Dock and the window
+  off the bottom edge. It is now clamped to the work area and centred.
 
 ## 0.8.28 — 2026-11-30
 
