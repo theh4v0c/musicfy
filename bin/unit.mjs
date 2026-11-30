@@ -519,6 +519,63 @@ test('playlist ids reach the shell as strings', () => {
   assert.match(web, /musicfyDesktop\.usbAdd\(p\.id\)/, 'the crate USB button goes through the shell');
 });
 
+test('a renamed set is copied again instead of leaving a dead path', () => {
+  // Build, rename the playlist, rebuild with skipAudio and the old manifest: the database
+  // must reference a file that exists, so the renamed set's audio travels again.
+  const { DatabaseSync } = require('node:sqlite');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { buildUsbTree } = require('../core/pioneer.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-rename-'));
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE playlists (id TEXT PRIMARY KEY, name TEXT, kind TEXT, kids INTEGER DEFAULT 0);
+    CREATE TABLE tracks (id INTEGER PRIMARY KEY, title TEXT, artist TEXT, album TEXT, genre TEXT, bpm REAL,
+      key TEXT, key_scale TEXT, duration REAL, year INTEGER, track_no INTEGER, beat_grid TEXT);
+    CREATE TABLE files (id INTEGER PRIMARY KEY, track_id INTEGER, tier TEXT, path TEXT, size INTEGER, bitrate INTEGER);
+    CREATE TABLE playlist_tracks (playlist_id TEXT, track_id INTEGER, position INTEGER);`);
+  const audio = (name) => { const p = path.join(root, name); fs.writeFileSync(p, Buffer.alloc(2048, 7)); return p; };
+  db.prepare("INSERT INTO playlists VALUES ('a','Set One','dj',0)").run();
+  db.prepare("INSERT INTO playlists VALUES ('b','Set Two','dj',0)").run();
+  db.prepare("INSERT INTO tracks VALUES (1,'Alpha','Tester','Album',NULL,124,NULL,NULL,300,2020,1,NULL)").run();
+  db.prepare("INSERT INTO tracks VALUES (2,'Beta','Tester','Album',NULL,125,NULL,NULL,300,2020,2,NULL)").run();
+  db.prepare('INSERT INTO files (track_id, tier, path, size, bitrate) VALUES (1,?,?,?,?)').run('owned', audio('alpha.mp3'), 2048, 320000);
+  db.prepare('INSERT INTO files (track_id, tier, path, size, bitrate) VALUES (2,?,?,?,?)').run('owned', audio('beta.mp3'), 2048, 320000);
+  db.prepare("INSERT INTO playlist_tracks VALUES ('a',1,0)").run();
+  db.prepare("INSERT INTO playlist_tracks VALUES ('b',2,0)").run();
+
+  const first = path.join(root, 'drive');
+  const built1 = buildUsbTree(db, ['a'], first);
+  assert.strictEqual(built1.files[1], '/Contents/Set One/Tester - Alpha.mp3');
+  assert.ok(fs.existsSync(path.join(first, 'Contents', 'Set One', 'Tester - Alpha.mp3')), 'the first write copies the audio');
+
+  db.prepare("UPDATE playlists SET name='Set One Renamed' WHERE id='a'").run();
+  const second = path.join(root, 'incremental');
+  const built2 = buildUsbTree(db, ['a', 'b'], second, {
+    skipAudio: new Set(['a']),
+    knownPaths: new Map(Object.entries(built1.files)),
+  });
+  assert.strictEqual(built2.files[1], '/Contents/Set One Renamed/Tester - Alpha.mp3', 'the new path follows the rename');
+  assert.ok(fs.existsSync(path.join(second, 'Contents', 'Set One Renamed', 'Tester - Alpha.mp3')),
+    'a renamed set must be copied again, not skipped');
+  assert.ok(fs.existsSync(path.join(second, 'Contents', 'Set Two', 'Tester - Beta.mp3')), 'the new set is copied');
+
+  // unchanged set: skipped, and nothing is written for it
+  const third = path.join(root, 'skip');
+  const built3 = buildUsbTree(db, ['a', 'b'], third, {
+    skipAudio: new Set(['a']),
+    knownPaths: new Map(Object.entries(built2.files)),
+  });
+  assert.strictEqual(built3.tracks, 1, 'only the file whose path changed is copied');
+  assert.ok(!fs.existsSync(path.join(third, 'Contents', 'Set One Renamed', 'Tester - Alpha.mp3')),
+    'an unchanged set is not copied at all');
+  for (const rel of Object.values(built2.files)) {
+    assert.ok(fs.existsSync(path.join(second, String(rel))), `manifest path exists: ${rel}`);
+  }
+  db.close();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test('the kids pin cannot be changed or removed from inside kids mode', () => {
   const { readFileSync } = require('node:fs');
   const src = readFileSync(new URL('../core/core.js', import.meta.url), 'utf8');

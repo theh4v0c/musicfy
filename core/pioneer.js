@@ -382,6 +382,11 @@ function buildUsbTree(db, playlistIds, destDir, opts = {}) {
   // an incremental update rebuilds the whole database but only carries the audio of the
   // sets that are not on the drive yet: their paths are already there and unchanged
   const skipAudio = opts.skipAudio || new Set();
+  // what the drive already holds, by database track id: a path that no longer matches the
+  // one this build computes means the set or the track was renamed, and the file has to
+  // travel again or the database points at nothing
+  const knownPaths = opts.knownPaths || new Map();
+  const files = {};
   fs.mkdirSync(path.join(destDir, 'PIONEER', 'rekordbox'), { recursive: true });
 
   const artists = new Map(); const albums = new Map(); const genres = new Map(); const keys = new Map();
@@ -414,7 +419,6 @@ function buildUsbTree(db, playlistIds, destDir, opts = {}) {
     usedSets.add(set.toLowerCase());
 
     const audioDir = path.join(destDir, 'Contents', set);
-    if (!skipAudio.has(pid)) fs.mkdirSync(audioDir, { recursive: true });
     const used = new Set();
     const mine = [];
     for (const r of pickRows.all(pid)) {
@@ -427,7 +431,14 @@ function buildUsbTree(db, playlistIds, destDir, opts = {}) {
       let i = 2;
       while (used.has(name.toLowerCase())) name = `${base} (${i += 1})${ext}`;
       used.add(name.toLowerCase());
-      if (!skipAudio.has(pid)) { fs.copyFileSync(r.path, path.join(audioDir, name)); copied += 1; }
+      const relPath = `/Contents/${set}/${name}`;
+      const known = knownPaths.get(String(r.id)) || knownPaths.get(r.id) || '';
+      if (!skipAudio.has(pid) || known !== relPath) {
+        fs.mkdirSync(audioDir, { recursive: true });
+        fs.copyFileSync(r.path, path.join(audioDir, name));
+        copied += 1;
+      }
+      files[r.id] = relPath;
       const row = {
         id: trackRows.length + 1,
         title: r.title || base,
@@ -483,14 +494,15 @@ function buildUsbTree(db, playlistIds, destDir, opts = {}) {
     fs.writeFileSync(path.join(destDir, 'MUSICFY-SETS.json'),
       JSON.stringify({
         at: new Date().toISOString().slice(0, 10),
-        // the ids in build order: a later update has to reproduce the same track ids, or
-        // the analysis files would point at nothing
+        // the ids in build order, and where every track was written: a later update compares
+        // these paths with the ones it computes, so a rename is copied instead of assumed
         ids,
+        files,
         sets: nodes.map((n) => ({ name: n.name, tracks: entries.filter((e) => e.playlistId === n.id).length })),
       }, null, 2));
   } catch {}
   return {
-    dir: destDir, total: trackRows.length, tracks: copied, sets: nodes.length, playlists: nodes.length,
+    dir: destDir, total: trackRows.length, tracks: copied, files, sets: nodes.length, playlists: nodes.length,
     bytes: buf.length, anlz, names: nodes.map((n) => n.name),
     set: nodes.length === 1 ? nodes[0].name : `${nodes.length} sets`,
   };

@@ -5792,12 +5792,23 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { sets: ids.length, tracks: row.n, bytes: row.b });
     }
 
-    if (u.pathname === '/api/export/usb.zip') {
+    if (u.pathname === '/api/export/usb.zip' && (req.method === 'GET' || req.method === 'POST')) {
       // Incremental: a drive MUSICFY already wrote tells us (MUSICFY-SETS.json) which sets
-      // are on it. Rebuild the database with those plus the new one, but carry only the new
-      // audio: the rest is already on the drive at the same paths.
-      const add = String(u.searchParams.get('add') || '').trim();
-      const have = String(u.searchParams.get('have') || '').split(',').map((x) => x.trim()).filter(Boolean);
+      // are on it and where every track was written. Rebuild the database with those plus
+      // the new one; carry the new audio, and any file whose path changed since the last
+      // build, because a renamed set or track moves it.
+      let raw = '';
+      req.on('data', (c) => { raw += c; });
+      onEnd(req, res, async () => {
+      const post = req.method === 'POST';
+      let body = {};
+      if (post) { try { body = JSON.parse(raw || '{}'); } catch { body = {}; } }
+      const manifest = body.manifest && typeof body.manifest === 'object' ? body.manifest : null;
+      const add = String((post ? body.add : u.searchParams.get('add')) || '').trim();
+      const have = post
+        ? (manifest && Array.isArray(manifest.ids) ? manifest.ids.map(String) : [])
+        : String(u.searchParams.get('have') || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const knownPaths = new Map(Object.entries(manifest && manifest.files ? manifest.files : {}));
       const known = new Set(db.prepare('SELECT id FROM playlists').all().map((r) => r.id));
       let ids;
       let skipAudio = new Set();
@@ -5817,7 +5828,7 @@ const server = http.createServer(async (req, res) => {
       if (!ids.length) return json(res, 404, { error: 'no DJ playlist has audio yet' });
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfusball-'));
       try {
-        const built = pioneer.buildUsbTree(db, ids, tmpDir, { skipAudio });
+        const built = pioneer.buildUsbTree(db, ids, tmpDir, { skipAudio, knownPaths });
         if (!built.tracks) {
           fs.rmSync(tmpDir, { recursive: true, force: true });
           return json(res, 404, { error: add ? 'that set has no audio on disk yet' : 'no DJ playlist has audio yet' });
@@ -5846,6 +5857,8 @@ const server = http.createServer(async (req, res) => {
         try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
         return serverError(res, e, 'usb export all');
       }
+      });
+      return;
     }
 
     const mUsb = u.pathname.match(/^\/api\/playlists\/([^/]+)\/export\/pioneer\.zip$/);

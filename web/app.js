@@ -1159,12 +1159,7 @@ function openPlaylistMenu(p, x, y) {
       if (off) off();
       if (!r) { bar.done(tr('Could not add to the stick'), 8000); return; }
       if (r.canceled) { bar.done(tr('Cancelled')); return; }
-      if (!r.ok) {
-        const msg = r.code === 'already' ? tr('This set is already on the drive')
-          : (r.message || tr('Could not add to the stick'));
-        bar.done(msg, 9000);
-        return;
-      }
+      if (!r.ok) { bar.done(usbError(r), 9000); return; }
       bar.done(`${tr('On the drive')}: ${r.sets} ${tr('sets')}`, 6000);
       return;
     }
@@ -2358,7 +2353,9 @@ async function renderDjExport() {
         if (!r) { bar.done(tr('Could not write to the drive')); return; }
         if (r.canceled) { bar.done(tr('Cancelled')); return; }
         if (!r.ok) {
-          bar.done(r.code === 'verify' ? tr('The drive did not take the library') : (r.message || tr('Could not write to the drive')));
+          bar.done(r.code === 'verify' ? tr('The drive did not take the library')
+            : r.code === 'space' ? tr('There is not enough space on the drive')
+            : (r.message || tr('Could not write to the drive')));
           return;
         }
         bar.done(`${tr('On the drive')}: ${r.sets} ${tr('sets')}`, 8000);
@@ -2474,7 +2471,7 @@ async function renderDjExport() {
           if (off) off();
           if (!r) { bar.done(tr('Could not add to the stick')); return; }
           if (r.canceled) { bar.done(tr('Cancelled')); return; }
-          if (!r.ok) { bar.done(r.message || tr('Could not add to the stick')); return; }
+          if (!r.ok) { bar.done(usbError(r)); return; }
           bar.done(`${tr('On the drive')}: ${r.sets} ${tr('sets')}`, 8000);
           return;
         }
@@ -5451,6 +5448,16 @@ function usbPick(sets) {
     });
     dlg.showModal();
   });
+}
+
+// the shell reports codes; the page owns the words
+function usbError(r) {
+  if (!r) return tr('Could not add to the stick');
+  if (r.code === 'already') return tr('This set is already on the drive');
+  if (r.code === 'old-drive') return tr('This drive was written by an older version. Use Build USB library once.');
+  if (r.code === 'space') return tr('There is not enough space on the drive');
+  if (r.code === 'verify') return tr('The drive did not take the update');
+  return r.message || tr('Could not add to the stick');
 }
 
 function bustCache() {

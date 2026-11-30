@@ -10,7 +10,7 @@
  *   ~/Music/MUSICFY                         downloads and anything the app writes
  *   <their own folders>                     scanned in place, never copied
  */
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, Notification, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, Notification, powerSaveBlocker, session } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -81,7 +81,9 @@ function privateHost(host) {
   const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
   return h === 'localhost' || h === '::1' || /\.local$/.test(h)
     || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^fc|^fd/.test(h);
+    || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    // an IPv6 literal only, or fcp.example.com counts as private
+    || (h.includes(':') && /^(fc|fd)[0-9a-f]{0,2}:/.test(h));
 }
 
 function remoteUrl() {
@@ -607,6 +609,15 @@ ipcMain.handle('musicfy:connect', async (_e, url) => {
 
 // add one set to a drive MUSICFY wrote: the picker chooses the drive root, usb.addSet does
 // the backup, the download and the extraction, and returns what the drive holds afterwards
+// a token-protected server answers the USB request with 401 unless it carries the session
+// cookie the window already holds
+const cookieFor = async (url) => {
+  try {
+    const list = await session.defaultSession.cookies.get({ url });
+    return list.map((c) => `${c.name}=${c.value}`).join('; ');
+  } catch { return ''; }
+};
+
 const pickDrive = async () => {
   const pick = await dialog.showOpenDialog(win || undefined, {
     title: say('Escolha a raiz do pendrive MUSICFY', 'Choose the root of the MUSICFY drive'),
@@ -624,8 +635,9 @@ ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
   const stickDir = await pickDrive();
   if (!stickDir) return { ok: false, canceled: true };
   const tell = (p) => { try { if (win && !win.isDestroyed()) win.webContents.send('musicfy:usb-progress', p); } catch { /* window gone */ } };
+  const cookie = await cookieFor(base);
   try {
-    const r = await usb.addSet({ base, stickDir, playlistId: id, onProgress: tell });
+    const r = await usb.addSet({ base, stickDir, playlistId: id, cookie, onProgress: tell });
     if (r.ok || r.code !== 'not-musicfy') return r;
     // an empty drive: this set becomes the library, rather than the user being told to go
     // to another page first
@@ -638,7 +650,7 @@ ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
       cancelId: 1,
     });
     if (ask.response !== 0) return { ok: false, canceled: true };
-    return await usb.writeLibrary({ base, stickDir, ids: [id], onProgress: tell });
+    return await usb.writeLibrary({ base, stickDir, ids: [id], cookie, onProgress: tell });
   } catch (e) {
     return { ok: false, code: 'failed', message: String((e && e.message) || e) };
   }
@@ -650,9 +662,10 @@ ipcMain.handle('musicfy:usb-write', async (_e, ids) => {
   const stickDir = await pickDrive();
   if (!stickDir) return { ok: false, canceled: true };
   const tell = (p) => { try { if (win && !win.isDestroyed()) win.webContents.send('musicfy:usb-progress', p); } catch { /* window gone */ } };
+  const cookie = await cookieFor(base);
   try {
     const list = Array.isArray(ids) ? ids.map(String).filter(Boolean) : [];
-    return await usb.writeLibrary({ base, stickDir, ids: list, onProgress: tell });
+    return await usb.writeLibrary({ base, stickDir, ids: list, cookie, onProgress: tell });
   } catch (e) {
     return { ok: false, code: 'failed', message: String((e && e.message) || e) };
   }

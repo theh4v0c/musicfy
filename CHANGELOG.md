@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.22 — 2026-11-30
+
+- **A renamed set or track no longer leaves a dead path on the drive.** `MUSICFY-SETS.json`
+  now records the relative path of every track it wrote, and an update posts that manifest to
+  the server: the rebuild keeps the paths that still match and copies any file whose path
+  moved, so a rename travels with the database instead of pointing at nothing.
+  - `desktop/usb.js` verifies every path in the new manifest exists after extraction, and
+    restores the previous `export.pdb` if any is missing.
+  - A drive written by an older version has no paths recorded; the app refuses and asks for
+    one Build USB library rather than risking it.
+  - Unit test: build, rename the playlist, rebuild with `skipAudio` — the renamed set is
+    copied again, an unchanged one is not, and every manifest path exists on disk.
+- **USB writes work on a token-protected server.** The shell reads the session cookie for
+  the library's origin and sends it; without it the request was answered `401 unauthorized`.
+- **`privateHost` treated any host starting with `fc` or `fd` as private.** The pattern was
+  `^fc|^fd`, so `fcp.example.com` could be reached over plain `http`. IPv6 ULA only now.
+
 ## 0.8.21 — 2026-11-30
 
 - **rekordbox called the playlists corrupt because the database had seven tables.** A device
