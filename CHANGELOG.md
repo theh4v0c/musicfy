@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.33 — 2026-11-30
+
+- **Music that belongs to a kids playlist is out of the adult discovery rails.** "Fresh in
+  your library" and "More from artists you play" are built from owned tracks; anything that
+  arrived inside a playlist marked for kids showed up there. Measured on this library: 7 of
+  the 12 newest owned tracks were hers, so most of the "fresh" row was her music. All three
+  rails now return 0 of them.
+  - `bin/smoke-touch.mjs` asserts it, and the playlist counts and "Your playlists" row already
+    excluded kids playlists.
+
 ## 0.8.32 — 2026-11-30
 
 - **A kids playlist no longer walks into adult songs when it ends.** `continueQueue` asks

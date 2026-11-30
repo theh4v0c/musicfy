@@ -125,6 +125,22 @@ const kidsRadio = await page.evaluate(async () => {
 ok('kids radio stays inside kids playlists', kidsRadio.skip || kidsRadio.outside === 0,
   JSON.stringify(kidsRadio));
 
+/* 5. discovery rails do not show what belongs to a kids playlist */
+const discover = await page.evaluate(async () => {
+  const pls = await api('/api/playlists', { nocache: true });
+  const kids = (Array.isArray(pls) ? pls : pls.playlists).filter((p) => p.kids);
+  if (!kids.length) return { skip: true };
+  const ids = new Set();
+  for (const k of kids) {
+    const rows = await api(`/api/playlists/${encodeURIComponent(k.id)}`, { nocache: true });
+    for (const r of (Array.isArray(rows) ? rows : [])) ids.add(r.id);
+  }
+  const d = await api('/api/discover', { nocache: true });
+  const all = [...(d.recent || []), ...(d.deeper || []), ...(d.unplaylisted || [])];
+  return { n: all.length, fromKids: all.filter((t) => ids.has(t.id)).length };
+});
+ok('discovery hides kids playlists', discover.skip || discover.fromKids === 0, JSON.stringify(discover));
+
 ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 
 await browser.close();
