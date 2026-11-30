@@ -230,6 +230,8 @@
     'of your': 'de suas',
     'tracks have never been played': 'faixas nunca tocaram', 'Dig one out': 'Garimpar uma',
     "Today's lucky song": 'A música da sorte de hoje',
+    'this week': 'esta semana', 'time this week': 'vez esta semana', 'times this week': 'vezes esta semana',
+    'songs you have not heard yet': 'músicas que você ainda não ouviu',
     'Queue is empty. Long-press a track, or use its … menu, to add.': 'A fila está vazia. Segure uma faixa ou use o menu … dela para adicionar.',
     'A Spotify link imports the playlist. Any other service needs its tracks pasted.':
       'Um link do Spotify importa a lista. Qualquer outro serviço precisa das faixas coladas.',

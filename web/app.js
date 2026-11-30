@@ -8255,9 +8255,14 @@ async function renderKids(tab) {
   const last = recent[0];
   const part = greeterPartForKids();
   const greeting = `${tr(cap(part))}${name ? `, ${esc(name)}` : ''}.`;
-  const note = last
-    ? `${tr('You left off on')} “${esc(last.title)}”.`
-    : `${tracks.length} ${tr(tracks.length === 1 ? 'song' : 'songs')} · ${data.playlists.length} ${tr('lists')}`;
+  // a kid's line is about her, not about where she stopped: what she has been playing, or
+  // how much she has not heard yet
+  const week = data.week || {};
+  const note = (week.top && Number(week.top.n) >= 2)
+    ? `${esc(week.top.title)}, ${Number(week.top.n)} ${tr(Number(week.top.n) === 1 ? 'time this week' : 'times this week')}`
+    : (week.unheard > 0
+      ? `${Number(week.unheard)} ${tr('songs you have not heard yet')}`
+      : `${tracks.length} ${tr(tracks.length === 1 ? 'song' : 'songs')}`);
   v.innerHTML = `
     <section class="mast kids-mast">
       <div class="mast-meta"><span id="kids-clock"></span></div>
@@ -8271,10 +8276,10 @@ async function renderKids(tab) {
             <span class="flow-key-k">${IC.play}</span>
             <span class="flow-key-t"><b>${tr('Mix it up')}</b><i>${tr('a little of everything')}</i></span>
           </button>
+          <button class="kids-lucky-key" id="kids-lucky" type="button" hidden></button>
         </div>
       </div>
     </section>
-    <div class="kids-lucky" id="kids-lucky" hidden></div>
     <div class="sec-title">${tr('Your lists')} <small>${data.playlists.length}</small></div>
     <div class="kids-feature${data.playlists.length === 1 ? ' one' : ''}" id="kids-lists"></div>
     <div class="sec-title">${tr('Albums')} <small>${albums.length}</small> <button class="kids-see" id="see-albums" type="button">${tr('See all')}</button></div>
@@ -8291,11 +8296,11 @@ async function renderKids(tab) {
     if (!lucky || !lucky.track || !host || !document.body.contains(host)) return;
     const t = lucky.track;
     host.innerHTML = `<img class="kids-lucky-art" src="/api/cover-album/${encodeURIComponent(t.album || '')}?s=120&v=${state.artV || 0}" alt="">
-      <div class="kids-lucky-t"><span>${tr("Today's lucky song")}</span><b>${esc(t.title)}</b><i>${esc(t.artist || '')}</i></div>
-      <button class="kids-disc" type="button" aria-label="${esc(tr('Play'))}">${IC.play}</button>`;
+      <span class="kids-lucky-t"><b>${tr("Today's lucky song")}</b><i>${esc(t.title)}</i></span>
+      <span class="kids-lucky-go">${IC.play}</span>`;
     const img = host.querySelector('img');
     if (img) img.onerror = () => { img.style.visibility = 'hidden'; };
-    host.querySelector('button').onclick = () => playAll([t]);
+    host.onclick = () => playAll([t]);
     host.hidden = false;
   })();
   const listsHost = $('kids-lists');

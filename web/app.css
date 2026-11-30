@@ -1928,14 +1928,18 @@ button.mast-fact b { font-weight: 600; color: var(--fg-soft); }
 button.mast-fact i { font-style: normal; color: var(--acc); white-space: nowrap; }
 button.mast-fact:hover b { color: var(--fg); }
 
-/* the child's one pick of the day */
-.kids-lucky { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; padding: 12px;
-  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg-elev); }
-.kids-lucky-art { width: 64px; height: 64px; border-radius: var(--r-sm); object-fit: cover; flex: none; background: var(--bg-elev2); }
-.kids-lucky-t { min-width: 0; flex: 1; }
-.kids-lucky-t span { font-size: var(--fs-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-mute); }
-.kids-lucky-t b { display: block; font-size: var(--fs-card); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kids-lucky-t i { font-style: normal; font-size: var(--fs-note); color: var(--fg-soft); }
+/* the child's one pick of the day, in the mast next to Mix it up */
+.kids-lucky-key { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--h-touch);
+  padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-elev);
+  color: var(--fg); font-family: inherit; text-align: left; cursor: pointer; }
+.kids-lucky-key:hover { background: var(--bg-elev2); }
+.kids-lucky-art { width: 40px; height: 40px; border-radius: var(--r-sm); object-fit: cover; flex: none; background: var(--bg-elev2); }
+.kids-lucky-t { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.kids-lucky-t b { font-size: var(--fs-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-mute); }
+.kids-lucky-t i { font-style: normal; font-size: var(--fs-card); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kids-lucky-go { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--acc); color: var(--on-acc); }
+.kids-lucky-go svg { width: 12px; height: 12px; }
 
 /* an update the user did not have to ask about: a dot, not a dialog */
 #top-settings[data-dot]::before { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px;

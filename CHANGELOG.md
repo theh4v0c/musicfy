@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.39 — 2026-11-30
+
+- **The kid's mast says something about her.** It read "You left off on 'Free'." — the adult
+  line with a different name on it. It now leads with what she has been playing this week
+  (`We Get Sprunki, 3 times this week`), falling back to how much she has not heard yet
+  (`14 songs you have not heard yet`), then to a plain count.
+- **The lucky song moved into the mast** instead of a card below it: a cover, the label and
+  one accent play, next to Mix it up. The mast is the fun zone, not a header with a caption.
+
 ## 0.8.38 — 2026-11-30
 
 - **The greeting's copy, and its language.** "Play a stranger" read like a dating app. The

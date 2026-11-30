@@ -5315,11 +5315,19 @@ const server = http.createServer(async (req, res) => {
       // page edits); the PIN is a separate secret and lives in the settings table
       let sfile = {};
       try { sfile = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')); } catch {}
+      // what she has been into this week, and how much she has not heard yet: the two things
+      // that make a kid's greeting say something to her instead of "you left off on"
+      const weekTop = db.prepare(`SELECT t.title, t.artist, COUNT(*) n FROM kids_listens k JOIN tracks t ON t.id=k.track_id
+        WHERE k.played_at >= ? GROUP BY t.id ORDER BY n DESC LIMIT 1`).get(now() - 7 * 86400);
+      const unheard = db.prepare(`SELECT COUNT(DISTINCT t.id) c FROM tracks t
+        JOIN playlist_tracks pt ON pt.track_id=t.id JOIN playlists p ON p.id=pt.playlist_id
+        WHERE COALESCE(p.kids,0)=1 AND NOT EXISTS (SELECT 1 FROM kids_listens k WHERE k.track_id=t.id)`).get().c;
       return json(res, 200, {
         kids: kidsOn(req),
         pin_set: !!setting('kids_pin', ''),
         name: sfile.kids_name || '',
         age: sfile.kids_age || '',
+        week: { top: weekTop || null, unheard },
         playlists,
         recent,
         tracks,
