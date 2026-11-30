@@ -11,6 +11,9 @@
   - One line of facts under it: `58 playlists · 42 DJ sets`.
   - Sort is one select, not five pills, and stays in step with the sidebar's sort.
   - The duplicate section heading is gone; the topbar already names the page.
+- **Cards say what a list is, not what it is not.** Every listening playlist carried
+  "· listening"; now only DJ sets carry a "· DJ" mark, which is the distinction that changes
+  whether Prep touches it.
 
 ## 0.8.24 — 2026-11-30
 

@@ -49,7 +49,7 @@
     'Late one.': 'Boa madrugada.', 'Deep in it.': 'Sessão longa.',
     'Ready when you are.': 'Quando você quiser.', 'Resume': 'Continuar', 'last track': 'última faixa',
     'All': 'Todas', 'TOTAL': 'TOTAL',
-    'playlists': 'playlists', 'DJ sets': 'sets de DJ', 'Sort': 'Ordem',
+    'playlists': 'playlists', 'DJ sets': 'sets de DJ', 'Sort': 'Ordem', 'DJ': 'DJ',
     'PLAY SOMETHING AND IT LANDS HERE': 'TOQUE ALGO E ELE APARECE AQUI',
     // library
     'Filter by title, artist or album': 'Filtrar por título, artista ou álbum',
