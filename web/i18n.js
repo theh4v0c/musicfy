@@ -225,6 +225,10 @@
     'Nothing matches that filter.': 'Nada corresponde a esse filtro.',
     'Queue is empty. Right click any track to add.': 'A fila está vazia. Clique com o botão direito em qualquer faixa para adicionar.',
     'Play this hour': 'Tocar esta hora', 'Play a stranger': 'Tocar uma desconhecida',
+    'At this hour you play': 'Nesta hora você toca',
+    'This hour sounds like': 'Esta hora soa como', 'Play the hour': 'Tocar a hora',
+    'of your': 'de suas',
+    'tracks have never been played': 'faixas nunca tocaram', 'Dig one out': 'Garimpar uma',
     "Today's lucky song": 'A música da sorte de hoje',
     'Queue is empty. Long-press a track, or use its … menu, to add.': 'A fila está vazia. Segure uma faixa ou use o menu … dela para adicionar.',
     'A Spotify link imports the playlist. Any other service needs its tracks pasted.':

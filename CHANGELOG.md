@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.38 — 2026-11-30
+
+- **The greeting's copy, and its language.** "Play a stranger" read like a dating app. The
+  actionable facts now say:
+  - `1,280 of your 2,529 tracks have never been played.` → **Dig one out**
+  - `This hour sounds like Ness.` → **Play the hour**
+  Both sentences are now written by the page, not by the server: they arrived in English on a
+  Portuguese interface because the server composed them. The server ships numbers only
+  (`kind`, `never`, `total`, `artist`), the page phrases them in the interface language.
+
 ## 0.8.37 — 2026-11-30
 
 - **The greeting under the name is now a fact you can press.** The mast already rotated

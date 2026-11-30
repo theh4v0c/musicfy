@@ -1415,13 +1415,18 @@ async function renderHome() {
     if (note) {
       const fact = String(g.fact || g.sub || '').replace(/\s*·\s*$/, '');
       const act = g.action && Array.isArray(g.action.tracks) && g.action.tracks.length ? g.action : null;
-      if (fact && act) {
+      if (act) {
+        // the page writes the sentence, so the greeting speaks the interface language
+        const line = act.kind === 'hour'
+          ? `${tr('This hour sounds like')} ${act.artist}.`
+          : `${Number(act.never).toLocaleString(LOC())} ${tr('of your')} ${Number(act.total).toLocaleString(LOC())} ${tr('tracks have never been played')}.`;
+        const label = act.kind === 'hour' ? tr('Play this hour') : tr('Dig one out');
         // the fact is the control: pressing it plays what the sentence just described
-        note.innerHTML = `<button class="mast-fact" id="mast-fact-go" type="button"><b>${esc(fact)}</b> <i>${tr(act.kind === 'hour' ? 'Play this hour' : 'Play a stranger')}</i></button>`;
+        note.innerHTML = `<button class="mast-fact" id="mast-fact-go" type="button"><b>${esc(line)}</b> <i>${esc(label)}</i></button>`;
         const go = document.getElementById('mast-fact-go');
         if (go) go.onclick = () => playList(act.tracks, 0, false, act.kind === 'hour' ? 'This hour' : 'Strangers');
-      } else {
-        note.innerHTML = fact ? `<span class="mast-fact">${esc(fact)}</span>` : '';
+      } else if (fact) {
+        note.innerHTML = `<span class="mast-fact">${esc(fact)}</span>`;
       }
     }
     // the greeting already counts this week's additions; the library list may not be

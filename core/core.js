@@ -4033,15 +4033,16 @@ const server = http.createServer(async (req, res) => {
       let action = null;
       if (day % 2 === 0 && atThisHour.size >= 2) {
         const list = [...atThisHour.values()].slice(0, 12);
-        action = { kind: 'hour', tracks: list.map((r) => db.prepare('SELECT * FROM tracks WHERE id=?').get(r.id)).filter(Boolean) };
-        candidates.unshift(`At this hour you play ${atThisHour.get([...atThisHour.keys()][0]).artist}.`);
+        const tracksOut = list.map((r) => db.prepare('SELECT * FROM tracks WHERE id=?').get(r.id)).filter(Boolean);
+        action = { kind: 'hour', tracks: tracksOut, artist: list[0].artist || '', plays: list.length };
       } else if (strangerRows.length) {
         const startAt = day % strangerRows.length;
         const list = strangerRows.slice(startAt).concat(strangerRows.slice(0, startAt)).slice(0, 10);
-        action = { kind: 'stranger', tracks: list };
-        candidates.unshift(`${strangerRows.length} of ${trackCount} tracks never played.`);
+        action = { kind: 'stranger', tracks: list, never: strangerRows.length, total: trackCount };
       }
-      const music = (action ? candidates[0] : (fresh || candidates[seed])) || (topHour ? `${String(topHour.h).padStart(2, '0')}:00 is your hour.` : '');
+      // the sentence for an actionable fact is written by the page in its own language; the
+      // server only ships the numbers. These used to arrive as English on a Portuguese UI.
+      const music = action ? '' : ((fresh || candidates[seed]) || (topHour ? `${String(topHour.h).padStart(2, '0')}:00 is your hour.` : ''));
       const sub = [music, weatherLine].filter(Boolean).join(' · ');
       const line = weatherLine;
       const fact = music;
@@ -4071,7 +4072,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, {
         name, part, hour, weather, city, sub, line, fact, last: lastOut,
         // a fact worth a press: the hour's tracks, or ten of the ones never played
-        action: action ? { kind: action.kind, tracks: action.tracks } : null,
+        action: action || null,
         // what this listener usually reaches for at this hour: useful, not decorative
         hourFamily: hourFamily ? { family: hourFamily.f, count: hourFamily.n } : null,
         session, compatible,
