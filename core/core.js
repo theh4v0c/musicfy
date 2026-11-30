@@ -5367,9 +5367,13 @@ const server = http.createServer(async (req, res) => {
       // re-download or an upgrade writes a new file row for an old track, and the rail
       // used to keep showing the original batch forever.
       const freshAt = `COALESCE((SELECT MAX(f2.added_at) FROM files f2 WHERE f2.track_id=t.id AND f2.tier='owned'), t.added_at)`;
-      const recent = db.prepare(`${sel} WHERE ${owned} ORDER BY ${freshAt} DESC, t.id DESC LIMIT 12`).all();
+      // music that belongs to a playlist marked for kids is not part of this library's
+      // discovery: it arrived for the child and has no business in "fresh in your library"
+      const notKids = `AND t.id NOT IN (SELECT pt.track_id FROM playlist_tracks pt
+        JOIN playlists p ON p.id=pt.playlist_id WHERE COALESCE(p.kids,0)=1)`;
+      const recent = db.prepare(`${sel} WHERE ${owned} ${notKids} ORDER BY ${freshAt} DESC, t.id DESC LIMIT 12`).all();
       // more from artists you actually play: their owned tracks you have not heard yet
-      const deeper = db.prepare(`${sel} WHERE ${owned}
+      const deeper = db.prepare(`${sel} WHERE ${owned} ${notKids}
         AND t.artist IN (SELECT t2.artist FROM listens l JOIN tracks t2 ON t2.id=l.track_id
                          WHERE t2.artist IS NOT NULL AND t2.artist != ''
                            ${tasteIncludeChildren() ? '' : "AND COALESCE(t2.genre_family,'') != 'children'"} GROUP BY t2.artist)
