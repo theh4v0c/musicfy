@@ -75,6 +75,9 @@ await page.evaluate(async (id) => {
   });
 }, target.id);
 
+/* 1b. the sidebar tools survive the list render */
+ok('sidebar filter and sort are rendered', await page.evaluate(() => !!(document.getElementById('pl-filter') && document.getElementById('pl-sort'))));
+
 /* 2. Settings opens on a control, not on a sentence */
 await page.evaluate(() => nav('settings'));
 await page.waitForTimeout(2000);
