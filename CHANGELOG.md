@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.35 — 2026-11-30
+
+- **Settings moved to the top bar**, next to the queue icon, and out of the rail. It is one
+  icon in the cluster you already use for search, downloads and the queue; the rail ends at
+  the playlist list again. On a phone the bottom bar keeps its own Settings tab, so the top
+  bar does not grow a fourth icon.
+- **Top-bar icons say their name on hover**, in the app's own tooltip rather than the OS one
+  (`Search everything ⌘K`, `Downloads`, `Queue`, `Settings`), and they still carry `title` and
+  `aria-label`.
+
 ## 0.8.34 — 2026-11-30
 
 - **The sidebar's playlist filter and sort are back.** They were never removed on purpose:
