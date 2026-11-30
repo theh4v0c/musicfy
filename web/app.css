@@ -89,7 +89,9 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
 .snav-btn { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-sm); background: none; border: none; color: var(--fg-soft); font-size: 14.5px; font-weight: 600; text-align: left; }
 .snav-btn:hover { color: var(--fg); background: var(--bg-elev2); }
 .snav-btn.on { color: var(--fg); background: var(--bg-elev2); }
-.side-settings { margin-top: auto; padding: 8px 12px 14px; border-top: 1px solid var(--line); }
+.side-settings { margin-top: auto; padding: 8px 12px 14px; position: relative; }
+/* the rule is inset like the rows it separates: a full-bleed line read as a panel edge */
+.side-settings::before { content: ""; position: absolute; left: 12px; right: 12px; top: 0; height: 1px; background: var(--line); }
 /* the button was a 114px stub while every other rail row spans the rail: it read as a
    foreign object parked under the playlist list */
 .side-settings .snav-btn, body.kids .side-kids .snav-btn { width: 100%; }

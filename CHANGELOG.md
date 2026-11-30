@@ -4,7 +4,8 @@
 
 - **The Settings row in the rail spans the rail.** It was a 114px stub under a full-width
   rule while every other row is 247px wide, so it read as an object parked below the playlist
-  list rather than the last entry of the sidebar. Same fix for the Grown-ups row in kids mode.
+  list rather than the last entry of the sidebar. Same fix for the Grown-ups row in kids mode,
+  and the rule above it is inset like the rows instead of running edge to edge.
 
 ## 0.8.27 — 2026-11-30
 
