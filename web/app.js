@@ -6010,7 +6010,7 @@ function renderQueue() {
         <div style="min-width:0"><div class="q-title">${esc(t.title)}</div><div class="q-sub">${esc(t.artist || '')}</div></div>
         <button class="q-rm" data-i="${state.qi + 1 + i}" title="Remove">&times;</button>
       </div>`;
-    }).join('') : `<div class="q-empty">Queue is empty. Right click any track to add.</div>`);
+    }).join('') : `<div class="q-empty">${tr(coarsePointer() ? 'Queue is empty. Long-press a track, or use its … menu, to add.' : 'Queue is empty. Right click any track to add.')}</div>`);
   el.querySelectorAll('.q-row').forEach(r => r.onclick = (e) => {
     if (e.target.closest('.q-rm')) return;
     playAt(Number(r.dataset.q));
@@ -6677,6 +6677,10 @@ const togglePlay = () => {
   return audio.pause();
 };
 let continuing = false;
+const coarsePointer = () => {
+  try { return matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0; } catch { return false; }
+};
+
 function nextTrack() {
   if (!state.queue.length) return;
   if (state.repeat && state.qi >= state.queue.length - 1) return playAt(0);
@@ -7986,7 +7990,9 @@ async function renderKids(tab) {
     railName.textContent = name || tr('Kids');
     railName.style.fontSize = String(name || '').length > 10 ? '21px' : '';
   }
-  document.querySelectorAll('[data-ktab]').forEach((b) => b.classList.toggle('on', atRoot && b.dataset.ktab === which));
+  // a detail keeps the tab that opened it: the bottom bar used to fall back to Home while
+  // the rail said Lists, because nothing was marked once atRoot went false
+  document.querySelectorAll('[data-ktab]').forEach((b) => b.classList.toggle('on', b.dataset.ktab === which));
 
   const playAll = (list) => { if (list.length) playList(list, 0); };
   const playShuffle = (list) => { if (list.length) playList(list, 0, true); };

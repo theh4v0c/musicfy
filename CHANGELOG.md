@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.36 — 2026-11-30
+
+The two adult leaks in Kids mode, and the kid scale, from the 0.8.35 audit.
+
+- **Kids mode hides the adult playlist tools.** `body.kids` hid `.slib-label` and `.slib` but
+  not `#slib-head`, `.slib-tools` or `.slib-add`: "New playlist", "Import Spotify playlist",
+  the filter and the sort sat in the kid rail with no list under them.
+- **Kids mode hides the Settings gear.** It was visible on desktop Kids and dead, because
+  `nav()` forces the kids view; the rail's Grown-ups is the exit.
+- **A kid's action is 44px, the primary 48**, and the back control is 44 instead of 13px text.
+  Play all/Shuffle were smaller than the adult button while sitting on the biggest page.
+- **The bottom bar keeps the tab that opened a detail**, instead of falling back to Home while
+  the rail said Lists.
+- **The queue's empty state speaks to the device it is on**: long-press or the ⋯ menu on a
+  touch pointer, right click on a mouse.
+
 ## 0.8.35 — 2026-11-30
 
 - **Settings moved to the top bar**, next to the queue icon, and out of the rail. It is one

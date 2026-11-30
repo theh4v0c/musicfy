@@ -1610,6 +1610,9 @@ body.tier-listener #pb-badge { display: none !important; }
 body.kids .snav > .snav-btn,
 body.kids .snav > .snav-group,
 body.kids .slib-label,
+body.kids #slib-head,
+body.kids .slib-tools,
+body.kids .slib-add,
 body.kids .slib,
 
 .kids-snav { display: none; }
@@ -1618,7 +1621,7 @@ body.kids .kids-snav { display: flex; flex-direction: column; gap: 4px; margin-t
 body.kids .side-kids { display: block; margin-top: auto; padding: 8px 8px 4px; }
 .kids-grown-top { display: none; }
 
-body.kids #palette-btn, body.kids #dl-btn, body.kids #queue-btn,
+body.kids #palette-btn, body.kids #dl-btn, body.kids #queue-btn, body.kids #top-settings,
 body.kids .pill, body.kids .selhost { display: none !important; }
 #kids-bottomnav { display: none; }
 
@@ -1768,7 +1771,8 @@ body.kids .kids-title-tab { display: inline; }
 .kids-row-play { width: 36px; height: 36px; border-radius: 50%; background: var(--acc-soft); color: var(--fg); display: grid; place-items: center; }
 .kids-row:hover .kids-row-play, .kids-row:focus-visible .kids-row-play { background: var(--acc); color: var(--on-acc); }
 .kids-row-play svg { width: 13px; height: 13px; }
-.kids-back { border: 0; background: none; color: var(--fg-soft); font-size: 13px; padding: 6px 0; margin-bottom: 10px; }
+.kids-back { display: inline-flex; align-items: center; min-height: var(--h-touch); border: 0; background: none;
+  color: var(--fg-soft); font-family: inherit; font-size: var(--fs-action); font-weight: 600; padding: 0 4px; margin-bottom: 8px; }
 .kids-back:hover { color: var(--fg); }
 .kids-split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: start; }
 .kids-split-side { position: sticky; top: 12px; }
@@ -1909,3 +1913,10 @@ body.kids .kids-title-tab { display: inline; }
 }
 /* the phone has the bottom bar for this, and four icons do not fit */
 @media (max-width: 760px) { #top-settings { display: none; } }
+
+
+/* a kid's controls are as big as a kid's row: the primary actions were the smallest
+   targets on the page, smaller than the adult's own 36px button */
+body.kids .btn { min-height: var(--h-touch); font-size: var(--fs-action); }
+body.kids .btn-primary { min-height: calc(var(--h-touch) + 4px); }
+body.kids .kids-back { min-height: var(--h-touch); }
