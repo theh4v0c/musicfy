@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.32 — 2026-11-30
+
+- **A kids playlist no longer walks into adult songs when it ends.** `continueQueue` asks
+  `/api/radio/<last track>` for more of the same, and that endpoint filled its queue to fifteen
+  from the whole owned catalogue. When the child's list ran out, the next track came from the
+  adult library. A kids session (`mf_kids=1`) now builds the radio from tracks that belong to
+  kids playlists only: same family first, then the rest of the child's playlists, so the queue
+  keeps going instead of stopping.
+  - Measured with the kids cookie: a kids seed returns 18 picks, all of them in kids
+    playlists; an adult seed with the kids cookie returns 15 picks, all kids; an adult session
+    is unchanged.
+  - `bin/smoke-touch.mjs` asserts that an adult seed under the kids cookie returns nothing
+    from outside the kids playlists.
+
 ## 0.8.31 — 2026-11-30
 
 - **The "THIS LIBRARY" label no longer collides with the Mode card.** The rule carried

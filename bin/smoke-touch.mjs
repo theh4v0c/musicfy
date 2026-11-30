@@ -102,6 +102,29 @@ ok('mode switch inside the card', await page.evaluate(() => {
   return s.left >= c.left + 8 && s.right <= c.right - 8;
 }));
 
+/* 4. a kids session never gets an adult track back from the radio */
+const kidsRadio = await page.evaluate(async () => {
+  const pls = await api('/api/playlists', { nocache: true });
+  const list = Array.isArray(pls) ? pls : pls.playlists;
+  const kids = list.filter((p) => p.kids);
+  if (!kids.length) return { skip: true };
+  const ids = new Set();
+  for (const k of kids) {
+    const rows = await api(`/api/playlists/${encodeURIComponent(k.id)}`, { nocache: true });
+    for (const r of (Array.isArray(rows) ? rows : [])) ids.add(r.id);
+  }
+  if (!ids.size) return { skip: true };
+  const all = await api('/api/tracks', { nocache: true });
+  const adult = all.find((t) => !ids.has(t.id));
+  if (!adult) return { skip: true };
+  document.cookie = 'mf_kids=1; path=/';
+  const radio = await api(`/api/radio/${adult.id}`, { nocache: true });
+  document.cookie = 'mf_kids=; path=/; max-age=0';
+  return { n: radio.length, outside: radio.filter((t) => !ids.has(t.id)).length };
+});
+ok('kids radio stays inside kids playlists', kidsRadio.skip || kidsRadio.outside === 0,
+  JSON.stringify(kidsRadio));
+
 ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 
 await browser.close();
