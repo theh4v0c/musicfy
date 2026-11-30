@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+/* Touch smoke. The desktop browser is not how this app is used: a tap is not a click, a
+ * sheet lands under the finger, and a hit target that works with a mouse can be dead with a
+ * thumb. Every bug that reached the owner as "nothing happens" in the last week was invisible
+ * to a desktop test.
+ *
+ *   BASE=http://192.168.1.124:8710 node bin/smoke-touch.mjs
+ *
+ * Needs playwright installed. Mutates one playlist's kids flag and puts it back.
+ */
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+let chromium;
+for (const id of [process.env.PLAYWRIGHT_PATH, 'playwright'].filter(Boolean)) {
+  try { ({ chromium } = require(id)); break; } catch { /* try next */ }
+}
+if (!chromium) {
+  console.error('playwright not found: set PLAYWRIGHT_PATH or npm i -D playwright');
+  process.exit(2);
+}
+
+const BASE = (process.env.BASE || 'http://127.0.0.1:8710').replace(/\/+$/, '');
+const fail = [];
+const ok = (name, cond, detail = '') => {
+  if (cond) console.log(`  ok   ${name}`);
+  else { console.log(`  FAIL ${name} ${detail}`); fail.push(name); }
+};
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+
+await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(3000);
+
+/* 1. a fast tap on a sheet item does something */
+const target = await page.evaluate(async () => {
+  const r = await api('/api/playlists', { nocache: true });
+  const list = Array.isArray(r) ? r : r.playlists;
+  const p = list.find((x) => !x.kids && x.kind === 'listen') || list[0];
+  await loadPlaylists();
+  openPlaylist(p.id);
+  return { id: p.id, kids: !!p.kids };
+});
+await page.waitForTimeout(1800);
+const patches = [];
+page.on('request', (r) => { if (/\/api\/playlists\/[^/]+$/.test(r.url()) && r.method() === 'PATCH') patches.push(r.postData()); });
+const dots = await page.evaluate(() => {
+  const r = document.getElementById('pl-menu').getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+});
+await page.touchscreen.tap(dots.x, dots.y);
+await page.waitForTimeout(90);                    // a thumb, not a mouse
+const item = await page.evaluate(() => {
+  const b = document.querySelector('#ctx button[data-act="pl-kids"]');
+  if (!b) return null;
+  const r = b.getBoundingClientRect();
+  return { x: r.left + 20, y: r.top + r.height / 2 };
+});
+ok('sheet opens on a tap', !!item);
+if (item) await page.touchscreen.tap(item.x, item.y);
+await page.waitForTimeout(1200);
+ok('a tap 90ms after opening reaches the item', patches.length > 0, patches.join(' '));
+ok('the change applied', await page.evaluate(async (id) => {
+  const r = await api('/api/kids', { nocache: true });
+  return (r.playlists || []).some((x) => x.id === id);
+}, target.id));
+/* put it back */
+await page.evaluate(async (id) => {
+  await api(`/api/playlists/${encodeURIComponent(id)}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kids: 0 }),
+  });
+}, target.id);
+
+/* 2. Settings opens on a control, not on a sentence */
+await page.evaluate(() => nav('settings'));
+await page.waitForTimeout(2000);
+ok('settings has no filler subtitle', await page.evaluate(() => !document.querySelector('#view .page-sub')));
+ok('settings is grouped', await page.evaluate(() => document.querySelectorAll('.set-group-title').length >= 4));
+ok('the explainer is closed', await page.evaluate(() => {
+  const d = document.querySelector('.set-more');
+  return !d || d.open === false;
+}));
+
+/* 3. the mode switch stays inside its card */
+ok('mode switch inside the card', await page.evaluate(() => {
+  const card = document.querySelector('.set-mode');
+  const sw = card && card.querySelector('.kind-switch');
+  if (!card || !sw) return false;
+  const c = card.getBoundingClientRect();
+  const s = sw.getBoundingClientRect();
+  return s.left >= c.left + 8 && s.right <= c.right - 8;
+}));
+
+ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+
+await browser.close();
+console.log(fail.length ? `\n${fail.length} failed` : '\ntouch smoke: all pass');
+process.exit(fail.length ? 1 : 0);

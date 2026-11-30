@@ -594,6 +594,16 @@ the right times.
 Known gap: no `.EXT`/`.2EX` waveform files yet (grid and BPM work, waveform art does not),
 and no OneLibrary `exportLibrary.db` for the newest players. Both are additive.
 
+## Touch smoke
+
+`BASE=http://<host>:8710 NODE_PATH=<dir with playwright> node bin/smoke-touch.mjs` runs the
+checks a desktop browser cannot make: a 90ms tap on a sheet item (a mouse test passes even
+when a thumb does not), Settings starting on a control instead of a sentence, the mode switch
+inside its card, and no page errors. It toggles one playlist's kids flag and puts it back.
+
+Every bug that reached the owner as "nothing happens" — the dead 350ms window on the sheet,
+the USB button, the drive picker — was invisible to a desktop test and obvious to a tap.
+
 ## Playback
 
 `/api/stream/:id` serves owned files with ranges and a private one day cache, and 302 redirects stream rows to the resolved source, cached four hours (`resolveStreamUrl`). The client prefetches one track ahead, and only after the current one has played a while with buffer of its own: two prefetches over one slow uplink starve the track that is playing, which is what a car on mobile data actually hears.
