@@ -445,7 +445,7 @@ html, body { overflow-x: hidden; max-width: 100%; }
 /* a card's action sits at its foot: with equal-height rows that is what removes the hole
    under the shorter card of a pair */
 .set-card > .set-save, .set-card > .set-row { margin-top: auto; }
-.set-group-title { grid-column: 1 / -1; margin: 6px 0 -2px; font-size: var(--fs-label); font-weight: 600;
+.set-group-title { grid-column: 1 / -1; margin: 8px 0 10px; font-size: var(--fs-label); font-weight: 600;
   letter-spacing: .06em; text-transform: uppercase; color: var(--fg-mute); }
 .set-card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px; background: var(--bg-elev); }
 .set-card h2 { display: flex; align-items: center; gap: 8px; font-size: var(--fs-card); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fg); margin: 0 0 10px; }
