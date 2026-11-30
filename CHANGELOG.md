@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.31 — 2026-11-30
+
+- **The "THIS LIBRARY" label no longer collides with the Mode card.** The rule carried
+  `margin: 6px 0 -2px`, so the label's line box ended 2px *inside* the card and the border
+  was drawn across the last two pixels of the text. Measured `gap: -2px` at every width; it is
+  `+10px` now, and `bin/smoke-touch.mjs` asserts the label clears the card by at least 6px so
+  it cannot come back silently.
+
 ## 0.8.30 — 2026-11-30
 
 - **"Use in Kids Mode" works on a phone.** The sheet had its own 350ms guard so the lift of a

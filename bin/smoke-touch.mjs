@@ -86,6 +86,13 @@ ok('the explainer is closed', await page.evaluate(() => {
 }));
 
 /* 3. the mode switch stays inside its card */
+ok('the group label clears the card below it', await page.evaluate(() => {
+  const t = document.querySelector('.set-group-title');
+  const card = document.querySelector('.set-mode');
+  if (!t || !card) return false;
+  return card.getBoundingClientRect().top - t.getBoundingClientRect().bottom >= 6;
+}));
+
 ok('mode switch inside the card', await page.evaluate(() => {
   const card = document.querySelector('.set-mode');
   const sw = card && card.querySelector('.kind-switch');
