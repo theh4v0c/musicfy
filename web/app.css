@@ -1629,7 +1629,11 @@ body.kids .bottomnav:not(.kids-bottomnav) { display: none !important; }
 body.kids .view { padding: 24px 32px 150px; max-width: 1400px; margin: 0 auto; width: 100%; }
 body.kids .pb-like, body.kids .pb-menu, body.kids .mini-like, body.kids .mini-menu,
 body.kids .pb-badge, body.kids .np-add, body.kids .np-like, body.kids .np-badge { display: none !important; }
-.kids-prof { position: relative; padding: 22px 14px 24px; overflow: hidden; }
+.kids-prof { position: relative; padding: 16px 14px 14px; overflow: hidden; }
+/* her music, not her name twice: four covers and the count */
+.kids-prof-collage { position: relative; display: grid; grid-template-columns: repeat(2, 52px); gap: 4px; margin-bottom: 10px; }
+.kids-prof-collage img, .kids-prof-collage span { width: 52px; height: 52px; border-radius: var(--r-xs); object-fit: cover; display: block; background: var(--bg-elev2); }
+.kids-prof-meta { position: relative; font-size: var(--fs-meta); color: var(--fg-soft); }
 .kids-aurora { position: absolute; inset: 0; pointer-events: none;
   background:
     radial-gradient(120px 90px at 36px 52%, rgba(255,92,57,.26), transparent 72%),
@@ -1724,7 +1728,7 @@ body.kids .kids-title-tab { display: inline; }
 .kids-collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .kids-collage-ph { display: grid; place-items: center; width: 100%; height: 100%;
   font-size: 40px; font-weight: 700; color: rgba(255,255,255,.9); }
-.kids-feature { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 6px 0 28px; }
+.kids-feature { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 6px 0 28px; }
 .kids-feature.one { grid-template-columns: 1fr; }
 .kids-listcard { position: relative; display: flex; align-items: center; gap: 16px; padding: 12px;
   background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--r-lg); text-align: left; }

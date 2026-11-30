@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.41 — 2026-11-30
+
+- **Kids home is not an empty page with a name on it.**
+  - The rail no longer repeats the name the mast already says. It carries her music: four
+    covers and `53 songs · 3 lists`, over the aurora.
+  - **Your lists is three across** (`auto-fit minmax(300px, 1fr)`), so the third card sits in
+    the first row instead of alone under a 500px hole.
+  - **An album card says who it is**: `Bebefinn · 1 track`, not `1 track` five times in a row.
+
 ## 0.8.40 — 2026-11-30
 
 - **Pressing the greeting plays.** "Dig one out" responded "Nothing playable in the queue.

@@ -7998,10 +7998,16 @@ async function renderKids(tab) {
   // no initials, no label. On a phone the same mark replaces the tab title in the topbar.
   const tabName = tr(which === 'home' ? 'Home' : which === 'lists' ? 'Lists' : 'Search');
   $('view-title').innerHTML = `<span class="kids-name-art kids-name-top">${esc(name || tr('Kids'))}</span><span class="kids-title-tab">${esc(tabName)}</span>`;
-  const railName = document.getElementById('kids-prof-name');
-  if (railName) {
-    railName.textContent = name || tr('Kids');
-    railName.style.fontSize = String(name || '').length > 10 ? '21px' : '';
+  // the rail used to repeat the name the mast already says. It carries her music instead:
+  // four covers and the count, with the aurora behind them.
+  const railCollage = document.getElementById('kids-prof-collage');
+  if (railCollage) {
+    const albums = [...new Set(tracks.map((t) => t.album).filter(Boolean))].slice(0, 4);
+    railCollage.innerHTML = albums.length
+      ? albums.map((a) => `<img src="/api/cover-album/${encodeURIComponent(a)}?s=120&v=${state.artV || 0}" alt="">`).join('')
+      : `<span style="background:${artistGrad(name || 'Kids')}"></span>`;
+    const meta = document.getElementById('kids-prof-meta');
+    if (meta) meta.textContent = `${tracks.length} ${tr('songs')} · ${data.playlists.length} ${tr('lists')}`;
   }
   // a detail keeps the tab that opened it: the bottom bar used to fall back to Home while
   // the rail said Lists, because nothing was marked once atRoot went false
@@ -8047,7 +8053,7 @@ async function renderKids(tab) {
       <button class="kids-tile-open" type="button" aria-label="${esc(tr('Open'))} ${esc(al)}"></button>
       <button class="kids-tile-play" type="button" aria-label="${esc(tr('Play'))} ${esc(al)}">${IC.play}</button>
       <div class="kids-tile-name">${esc(al)}</div>
-      <div class="kids-tile-sub">${n} ${tr(n === 1 ? 'track' : 'tracks')}</div>`;
+      <div class="kids-tile-sub">${esc((tracks.find((t) => t.album === al) || {}).artist || al)} · ${n} ${tr(n === 1 ? 'track' : 'tracks')}</div>`;
     const img = card.querySelector('img');
     img.onerror = () => {
       const phEl = document.createElement('div');
