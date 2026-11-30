@@ -2466,6 +2466,9 @@ function isSecure(req) {
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
+  // the shell can serve a stale bundle after a server update (stale-while-revalidate); the
+  // page compares this with the version it was built with and reloads once if they differ
+  res.setHeader('x-musicfy-version', APP_VERSION);
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'no-referrer');
   res.setHeader('x-frame-options', 'DENY');

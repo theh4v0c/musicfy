@@ -300,14 +300,28 @@ async function openLocal() {
    raced the single-instance lock and the new process quit against the old one. */
 async function switchMode(remote) {
   switching = true;
+  try {
+    if (remote) {
+      // ask the new library before destroying the window that is working: a typo or a
+      // server that is asleep must not cost the user the page they were on
+      if (!(await waitRemote(remote))) {
+        switching = false;
+        dialog.showMessageBox(win || undefined, {
+          type: 'error',
+          message: say('Não consegui alcançar essa biblioteca.', 'Could not reach that library.'),
+          detail: `${remote}\n\n${say('O servidor está ligado e na mesma rede?', 'Is the server running and on the same network?')}`,
+        }).catch(() => {});
+        return;
+      }
+      base = remote;
+    }
+  } catch { /* reported below */ }
   const old = win;
   win = null;
   if (old) { try { old.destroy(); } catch { /* already gone */ } }
   if (child) await stopCore();
   try {
     if (remote) {
-      base = remote;
-      if (!(await waitRemote(base))) throw new Error(say('Não consegui alcançar essa biblioteca.', 'Could not reach that library.'));
       createWindow(false);
     } else {
       await openLocal();
@@ -618,6 +632,15 @@ const cookieFor = async (url) => {
   } catch { return ''; }
 };
 
+// only the library the window is showing may ask for a drive write
+const sameOrigin = (e) => {
+  try {
+    const from = (e && e.senderFrame && e.senderFrame.url) || '';
+    if (!from || !base) return true;
+    return new URL(from).origin === new URL(base).origin;
+  } catch { return true; }
+};
+
 const pickDrive = async () => {
   const pick = await dialog.showOpenDialog(win || undefined, {
     title: say('Escolha a raiz do pendrive MUSICFY', 'Choose the root of the MUSICFY drive'),
@@ -627,7 +650,8 @@ const pickDrive = async () => {
   return pick.canceled || !pick.filePaths.length ? null : pick.filePaths[0];
 };
 
-ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
+ipcMain.handle('musicfy:usb-add', async (e, playlistId) => {
+  if (!sameOrigin(e)) return { ok: false, code: 'origin', message: 'that page may not write this drive' };
   // playlist ids are strings ('sp-...', 'wnl-...'); Number() turned them into NaN and the
   // picker never opened
   const id = playlistId == null ? '' : String(playlistId).trim();
@@ -658,7 +682,8 @@ ipcMain.handle('musicfy:usb-add', async (_e, playlistId) => {
 
 // the first write: straight onto the drive, so nothing is wrapped in a folder by the
 // system unarchiver and the tree lands where the player looks for it
-ipcMain.handle('musicfy:usb-write', async (_e, ids) => {
+ipcMain.handle('musicfy:usb-write', async (e, ids) => {
+  if (!sameOrigin(e)) return { ok: false, code: 'origin', message: 'that page may not write this drive' };
   const stickDir = await pickDrive();
   if (!stickDir) return { ok: false, canceled: true };
   const tell = (p) => { try { if (win && !win.isDestroyed()) win.webContents.send('musicfy:usb-progress', p); } catch { /* window gone */ } };

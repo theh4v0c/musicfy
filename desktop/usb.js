@@ -94,6 +94,22 @@ function download(url, dest, { onProgress, cookie, body, method = 'GET' } = {}) 
   });
 }
 
+/* An archive is a list of paths, and a path that escapes the drive is an attack, not a
+ * typo. Refuse before extracting anything. */
+const listZip = (zip) => new Promise((resolve, reject) => {
+  execFile('/usr/bin/unzip', ['-Z1', zip], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 },
+    (err, stdout) => (err ? reject(Object.assign(new Error('could not read the archive'), { code: 'unzip' })) : resolve(String(stdout).split('\n').filter(Boolean))));
+});
+
+async function safeEntries(zip) {
+  const names = await listZip(zip);
+  for (const name of names) {
+    if (name.startsWith('/') || name.startsWith('\\')) throw Object.assign(new Error('the archive has an absolute path'), { code: 'unzip' });
+    if (name.split('/').includes('..')) throw Object.assign(new Error('the archive has a path outside the drive'), { code: 'unzip' });
+  }
+  return names;
+}
+
 const unzip = (zip, dir) => new Promise((resolve, reject) => {
   execFile('/usr/bin/unzip', ['-o', '-q', zip, '-d', dir], { timeout: 60 * 60 * 1000 },
     (err, stdout, stderr) => {
@@ -141,6 +157,7 @@ async function addSet({ base, stickDir, playlistId, cookie, onProgress }) {
     }
     if (backup) fs.copyFileSync(pdb, backup);
     quarantine(stickDir, stamp);
+    await safeEntries(tmp);
     if (onProgress) onProgress({ phase: 'extract', pct: 0 });
     try {
       await unzip(tmp, stickDir);
@@ -186,6 +203,7 @@ async function writeLibrary({ base, stickDir, ids = [], cookie, onProgress }) {
     }
     if (backup) fs.copyFileSync(pdb, backup);
     quarantine(stickDir, stamp);
+    await safeEntries(tmp);
     if (onProgress) onProgress({ phase: 'extract', pct: 0 });
     try {
       await unzip(tmp, stickDir);

@@ -2591,7 +2591,7 @@ async function renderSongs(push = true) {
   const v = $('view');
   v.innerHTML = `<h1 class="sr-only">Library</h1>
     <div class="songs-chips" id="songs-chips"></div>
-    <div class="lib-actions songs-head">
+    <div class="songs-head songs-actions">
       <input class="search" id="songs-q" placeholder="Filter this library" autocomplete="off">
       <div class="mode-tabs" id="songs-filter">
         <button class="mode-tab on" data-f="all">All</button>
@@ -3052,7 +3052,8 @@ async function renderSettings() {
   v.innerHTML = `<h1 class="sr-only">Settings</h1>
     <p class="page-sub">You, the library, the model endpoint and how downloads behave.</p>
     <div class="set-wrap">
-    <section class="set-card set-mode" data-tone="acc">
+        <div class="set-group-title">This library</div>
+<section class="set-card set-mode" data-tone="acc">
       <div class="set-mode-head">
         <h2>Mode</h2>
         <div class="kind-switch" id="set-tier" role="group" aria-label="Interface mode">
@@ -3062,8 +3063,46 @@ async function renderSettings() {
       </div>
       <p class="set-note">Listener hides Prep, harmonic tools and DJ exports. DJ shows everything.</p>
     </section>
+      <section class="set-card set-wide" id="set-device" hidden>
+        <h2>Connect a device</h2>
+        <p class="set-note">Open one of these on a phone or another computer on the same network. The library and the audio stay on this server; the device is a window to it.</p>
+        <div class="set-facts" id="set-device-urls"></div>
+        <div class="set-row">
+          <button class="btn btn-ghost" id="set-device-copy" type="button">Copy address</button>
+          <span class="set-note" id="set-device-msg" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+      ${window.musicfyDesktop && window.musicfyDesktop.connect ? `<section class="set-card set-wide" data-tone="acc" id="set-app">
+        <h2>This app</h2>
+        <p class="set-note">Point this Mac at another MUSICFY instead of its own library. The window becomes that server's app: its playlists, plays and likes, with audio streamed from it. The local library stays where it is.</p>
+        <label>Library address<input id="set-app-url" placeholder="http://plm.local:8710" autocomplete="off" spellcheck="false"></label>
+        <div class="set-row">
+          <button class="btn btn-ghost" id="set-app-connect" type="button">Connect</button>
+          <span class="set-note" id="set-app-msg"></span>
+        </div>
+      </section>` : ''}
     <div class="set-grid">
       <section class="set-card" data-tone="acc">
+        <h2>Model endpoint</h2>
+        <p class="set-note">A language model turns one sentence into a structured request: key, BPM, year, genre, plays, count and order. MUSICFY sends the sentence and nothing else - never your library, your files or your listening history.</p>
+        <p class="set-note">Two callers only. A&amp;R uses it when the request is a brief: a person, an age, an occasion, several likes ("a birthday set for a 7 year old who loves dinosaurs"). Ask uses it when the question is fuzzy ("something darker", "less vocals"). Everything else - genres, keys, tempo, years, counts - is parsed by the built-in rules, without a network call.</p>
+        <p class="set-note">Without an endpoint both fall back to those rules, which cover the explicit requests and miss the conversational ones. Covers, metadata, search inside your library, downloads and playback never use it.</p>
+        <div class="llm-row">
+          <p class="set-note llm-status" id="set-llm-status" data-tone="idle"><span class="llm-dot" data-state="idle"></span> <span>Checking...</span></p>
+          <div class="llm-actions">
+            <button class="btn btn-ghost" id="set-llm-test" type="button">Test connection</button>
+            <button class="btn btn-ghost" id="set-llm-list" type="button">Load models</button>
+          </div>
+        </div>
+        <label>Base URL<input id="set-llm-url" value="${esc(s.llm_base_url || l.base_url || '')}" placeholder="https://host/v1"></label>
+        <label>Model<input id="set-llm-model" list="set-llm-models" autocomplete="off" value="${esc(s.llm_model || l.model || '')}" placeholder="model name"></label>
+        <datalist id="set-llm-models"></datalist>
+        <p class="set-note" id="set-llm-models-note" hidden></p>
+        <label>API key<input id="set-llm-key" type="password" placeholder="${l.has_key ? 'stored, leave blank to keep' : 'not set'}"></label>
+        <div class="set-save"><button class="btn btn-ghost" data-save type="button">${tr('Save')}</button><span class="set-note" data-save-msg role="status" aria-live="polite"></span></div>
+      </section>
+    <div class="set-group-title">You</div>
+<section class="set-card" data-tone="acc">
         <h2>You</h2>
         <label>Display name<input id="set-name" value="${esc(s.display_name || '')}" placeholder="Your name"></label>
         <p class="set-note">The first word is used by the greeting on Home. Nothing else reads it.</p>
@@ -3139,49 +3178,8 @@ async function renderSettings() {
         <p class="set-note">Off: children's plays stay in your history but do not move your top genres, tempo, key, picks or rotation.</p>
         <div class="set-save"><button class="btn btn-ghost" data-save type="button">${tr('Save')}</button><span class="set-note" data-save-msg role="status" aria-live="polite"></span></div>
       </section>
-      <section class="set-card" data-tone="mute">
-        <h2>Maintenance</h2>
-        <p class="set-note">Housekeeping for the library itself. Nothing here changes your files unless it says so.</p>
-        <div class="set-tools">
-          <button class="btn btn-ghost" id="set-repair" type="button" title="Reads the tags of every file and fills title, artist, album, year and track number from MusicBrainz">Repair metadata</button>
-          <button class="btn btn-ghost" id="set-genres" type="button" title="Asks MusicBrainz for a genre per artist and stores a genre family for recommendations">Fill genres</button>
-          <button class="btn btn-ghost" id="set-covers" type="button" title="Downloads album art for albums that have none. Existing covers are kept">Fix covers</button>
-          <button class="btn btn-ghost" id="set-dedupe" type="button" title="Removes a copy only when two files are the same recording. Different versions are never merged">Remove duplicates</button>
-          <button class="btn btn-ghost" id="set-cache-clear" type="button" title="Drops cover, preview and page caches. No audio file is touched">Clear cache</button>
-        </div>
-        <ul class="set-note set-list">
-          <li>Repair metadata reads the tags and fills title, artist, album, year and track number from MusicBrainz.</li>
-          <li>Fill genres tags one genre per artist and a family, which is what picks and Flow use.</li>
-          <li>Fix covers fetches album art for albums that have none; existing covers are kept.</li>
-          <li>Remove duplicates deletes a file only when it is the same recording; a remix, a live take or another bitrate stays.</li>
-          <li>Clear cache drops covers, previews and pages kept for speed. No audio file is touched.</li>
-        </ul>
-        <p class="set-note" id="set-maint" data-tone="">Nothing run yet.</p>
-        <p class="set-note" id="set-cache">cache -</p>
-        <p class="set-note" id="set-rungs">sources -</p>
-        <label>Auto-save after plays<input id="set-auto-dl" type="number" min="0" max="20" value="${Number(s.auto_download_plays ?? 2)}"></label>
-        <p class="set-note">A streamed track with no file is downloaded after this many plays. 0 turns automatic saving off.</p>
-      </section>
-      <section class="set-card" data-tone="acc">
-        <h2>Model endpoint</h2>
-        <p class="set-note">A language model turns one sentence into a structured request: key, BPM, year, genre, plays, count and order. MUSICFY sends the sentence and nothing else - never your library, your files or your listening history.</p>
-        <p class="set-note">Two callers only. A&amp;R uses it when the request is a brief: a person, an age, an occasion, several likes ("a birthday set for a 7 year old who loves dinosaurs"). Ask uses it when the question is fuzzy ("something darker", "less vocals"). Everything else - genres, keys, tempo, years, counts - is parsed by the built-in rules, without a network call.</p>
-        <p class="set-note">Without an endpoint both fall back to those rules, which cover the explicit requests and miss the conversational ones. Covers, metadata, search inside your library, downloads and playback never use it.</p>
-        <div class="llm-row">
-          <p class="set-note llm-status" id="set-llm-status" data-tone="idle"><span class="llm-dot" data-state="idle"></span> <span>Checking...</span></p>
-          <div class="llm-actions">
-            <button class="btn btn-ghost" id="set-llm-test" type="button">Test connection</button>
-            <button class="btn btn-ghost" id="set-llm-list" type="button">Load models</button>
-          </div>
-        </div>
-        <label>Base URL<input id="set-llm-url" value="${esc(s.llm_base_url || l.base_url || '')}" placeholder="https://host/v1"></label>
-        <label>Model<input id="set-llm-model" list="set-llm-models" autocomplete="off" value="${esc(s.llm_model || l.model || '')}" placeholder="model name"></label>
-        <datalist id="set-llm-models"></datalist>
-        <p class="set-note" id="set-llm-models-note" hidden></p>
-        <label>API key<input id="set-llm-key" type="password" placeholder="${l.has_key ? 'stored, leave blank to keep' : 'not set'}"></label>
-        <div class="set-save"><button class="btn btn-ghost" data-save type="button">${tr('Save')}</button><span class="set-note" data-save-msg role="status" aria-live="polite"></span></div>
-      </section>
-      <section class="set-card">
+                      <div class="set-group-title">Playback</div>
+<section class="set-card">
         <h2>Downloads</h2>
         <label>Download format
           <select id="set-format">
@@ -3228,7 +3226,8 @@ async function renderSettings() {
         <p class="set-note" id="set-playlog"></p>
         <div class="set-save"><button class="btn btn-ghost" data-save type="button">${tr('Save')}</button><span class="set-note" data-save-msg role="status" aria-live="polite"></span></div>
       </section>
-      <section class="set-card">
+          <div class="set-group-title">Library</div>
+<section class="set-card">
         <h2>Library</h2>
         <p class="set-note">Read-only counts: tracks, disk use, plays recorded and how many tracks have cue points.</p>
         <div class="set-facts" id="set-facts">Reading...</div>
@@ -3246,25 +3245,31 @@ async function renderSettings() {
         <p class="set-note">A track removed from the library later leaves its file on disk. Nothing here writes to your files.</p>
         <p class="set-note">A scan adds to the library. It does not forget the folders you scanned before.</p>
       </section>
-      <section class="set-card set-wide" id="set-device" hidden>
-        <h2>Connect a device</h2>
-        <p class="set-note">Open one of these on a phone or another computer on the same network. The library and the audio stay on this server; the device is a window to it.</p>
-        <div class="set-facts" id="set-device-urls"></div>
-        <div class="set-row">
-          <button class="btn btn-ghost" id="set-device-copy" type="button">Copy address</button>
-          <span class="set-note" id="set-device-msg" role="status" aria-live="polite"></span>
+      <section class="set-card" data-tone="mute">
+        <h2>Maintenance</h2>
+        <p class="set-note">Housekeeping for the library itself. Nothing here changes your files unless it says so.</p>
+        <div class="set-tools">
+          <button class="btn btn-ghost" id="set-repair" type="button" title="Reads the tags of every file and fills title, artist, album, year and track number from MusicBrainz">Repair metadata</button>
+          <button class="btn btn-ghost" id="set-genres" type="button" title="Asks MusicBrainz for a genre per artist and stores a genre family for recommendations">Fill genres</button>
+          <button class="btn btn-ghost" id="set-covers" type="button" title="Downloads album art for albums that have none. Existing covers are kept">Fix covers</button>
+          <button class="btn btn-ghost" id="set-dedupe" type="button" title="Removes a copy only when two files are the same recording. Different versions are never merged">Remove duplicates</button>
+          <button class="btn btn-ghost" id="set-cache-clear" type="button" title="Drops cover, preview and page caches. No audio file is touched">Clear cache</button>
         </div>
+        <ul class="set-note set-list">
+          <li>Repair metadata reads the tags and fills title, artist, album, year and track number from MusicBrainz.</li>
+          <li>Fill genres tags one genre per artist and a family, which is what picks and Flow use.</li>
+          <li>Fix covers fetches album art for albums that have none; existing covers are kept.</li>
+          <li>Remove duplicates deletes a file only when it is the same recording; a remix, a live take or another bitrate stays.</li>
+          <li>Clear cache drops covers, previews and pages kept for speed. No audio file is touched.</li>
+        </ul>
+        <p class="set-note" id="set-maint" data-tone="">Nothing run yet.</p>
+        <p class="set-note" id="set-cache">cache -</p>
+        <p class="set-note" id="set-rungs">sources -</p>
+        <label>Auto-save after plays<input id="set-auto-dl" type="number" min="0" max="20" value="${Number(s.auto_download_plays ?? 2)}"></label>
+        <p class="set-note">A streamed track with no file is downloaded after this many plays. 0 turns automatic saving off.</p>
       </section>
-      ${window.musicfyDesktop && window.musicfyDesktop.connect ? `<section class="set-card set-wide" data-tone="acc" id="set-app">
-        <h2>This app</h2>
-        <p class="set-note">Point this Mac at another MUSICFY instead of its own library. The window becomes that server's app: its playlists, plays and likes, with audio streamed from it. The local library stays where it is.</p>
-        <label>Library address<input id="set-app-url" placeholder="http://plm.local:8710" autocomplete="off" spellcheck="false"></label>
-        <div class="set-row">
-          <button class="btn btn-ghost" id="set-app-connect" type="button">Connect</button>
-          <span class="set-note" id="set-app-msg"></span>
-        </div>
-      </section>` : ''}
-      <section class="set-card set-danger" data-tone="bad">
+    <div class="set-group-title">About</div>
+<section class="set-card set-danger" data-tone="bad">
         <h2>Reset</h2>
         <p class="set-note">Clears settings and the library index: tracks, files, playlists, plays, likes, jobs and covers. Audio on disk is kept, and so is the login.</p>
         <div class="set-row">
@@ -3689,6 +3694,7 @@ async function renderSettings() {
     btn.classList.toggle('saving', state === 'saving');
     btn.classList.toggle('saved', state === 'saved');
     btn.classList.toggle('dirty', state === 'dirty');
+    btn.classList.toggle('clean', state === 'clean');
     btn.disabled = state === 'clean' || state === 'saving';
     if (label) btn.textContent = label;
   };
@@ -8267,6 +8273,19 @@ async function loadPlaylists() {
       // is onboarding_done on the server, so it never sees the overlay
       state.needsOnboarding = state.settings.onboarding_done === false;
     } catch { state.settings = {}; applyTier(state.tier); }
+    // a shell served from the service-worker cache can be one version behind the server;
+    // one reload closes that window instead of running new API against old code
+    try {
+      const mine = ([...document.scripts].map((x) => x.src).find((x) => /\/app\.js\?v=/.test(x)) || '').match(/v=([0-9.]+)/);
+      const live = await fetch('/api/settings', { cache: 'no-store' });
+      const theirs = live.headers.get('x-musicfy-version');
+      if (mine && theirs && mine[1] !== theirs && !sessionStorage.getItem('mf-v-reload')) {
+        sessionStorage.setItem('mf-v-reload', '1');
+        location.reload();
+        return;
+      }
+      if (mine && theirs && mine[1] === theirs) sessionStorage.removeItem('mf-v-reload');
+    } catch {}
     await loadPlaylists();
     try { await syncLikes(); } catch {}
     paintPill();

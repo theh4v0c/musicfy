@@ -166,19 +166,20 @@ rules apply to the full player and the phone bar.
 
 ### 5.1 Settings sections
 
-A settings card opens with a 6px tone dot before its heading, so the kind of setting is
-readable before the label:
+A settings card opens with a 6px dot before its heading. There is **one** marker, `--acc`,
+for every card, and **red** for the one destructive card: a dot that changed colour per
+section read as a status, so a green dot next to "Taste" suggested something was healthy.
+Reset is the exception and keeps two signals, the red dot and the red action, not four.
 
-| tone | token | used for |
-|---|---|---|
-| accent | `--acc` | identity and machinery (You, Location, model, downloads) |
-| positive | `--ok` | taste, and anything the engine learns |
-| neutral | `--fg-mute` | housekeeping (maintenance, library) |
+The page is grouped, in this order, with a small uppercase title before each group:
+**This library** (mode, connect a device, this app, model endpoint), **You** (you, location,
+kids, taste), **Playback**, **Library** (library, folder, maintenance), **About**.
 
 Settings is two columns on a wide screen, at most 1100px wide, with the mode band across
-the top. Cards in one row share the same top and bottom edge; the grid stretches a short
-card to its row instead of letting a masonry column start at a different height. One
-column on a phone. A note directly above a field or checkbox keeps 10px of separation.
+the top. Cards in one row share the same top and bottom edge: `align-items: stretch`, and
+each card's action sits at its foot (`margin-top: auto`), so a short card is not a hole. A
+card whose fields are unchanged shows **no** Save button (visibility, not display, so the
+layout does not move). One column on a phone. A note directly above a field or checkbox keeps 10px of separation.
 Each card that holds fields saves itself, with the button at the foot of that card. There is
 no page-level Save: the one at the bottom of a long page is the one place nobody looks after
 editing a field at the top. A card's message names only the fields that changed on it, and

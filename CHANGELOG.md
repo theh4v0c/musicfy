@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.23 — 2026-11-30
+
+- **The rest of the audit's design list.** Settings cards stretch to their row and put the
+  action at the foot, which closes the holes the audit measured (330px, 443px between
+  paired cards). A clean card shows no Save at all, keeping the space. Reset keeps two
+  signals instead of four: the red dot and the red action, not the border tint too. The
+  Settings icon is a gear, not the two-knob glyph that read as a sun at 22px. Songs has its
+  own toolbar class instead of borrowing `.lib-actions` (DESIGN §11 rule 1). DESIGN.md now
+  matches the code: one accent marker plus red, and the layout it actually implements.
+- **Settings is grouped**: This library, You, Playback, Library, About, with Connect a device
+  and This app moved up next to the mode.
+- **Client:**
+  - Connect probes the new library before destroying the window that works; a typo or a
+    sleeping server no longer costs the page you were on.
+  - The server sends `x-musicfy-version`; a page served from the service-worker cache that is
+    older than the server reloads once.
+  - Only the page whose origin is the connected library may ask for a drive write.
+  - Archives are checked for absolute paths and `..` before extraction.
+- `i18n-check` runs in both CI workflows.
+
 ## 0.8.22 — 2026-11-30
 
 - **A renamed set or track no longer leaves a dead path on the drive.** `MUSICFY-SETS.json`

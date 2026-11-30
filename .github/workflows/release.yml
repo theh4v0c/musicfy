@@ -19,6 +19,7 @@ jobs:
           node-version: 22
       - run: node --test bin/unit.mjs
       - run: node bin/design-check.mjs
+      - run: node bin/i18n-check.mjs
       - name: source archive
         run: |
           set -eu

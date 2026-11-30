@@ -20,6 +20,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node --test bin/unit.mjs
       - run: node bin/design-check.mjs
+      - run: node bin/i18n-check.mjs
 
   boot:
     name: boot smoke · empty home
