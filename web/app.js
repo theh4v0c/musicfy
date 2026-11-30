@@ -382,11 +382,7 @@ function closeCtx(force = false) {
 }
 // every sheet sits above a full screen transparent backdrop; the backdrop is the only
 // thing that dismisses it, so an outside tap can neither miss nor hit the page below
-let ctxOpenedAt = 0;
-let ctxOpenedByTouch = false;
 function markCtxOpen() {
-  ctxOpenedAt = Date.now();
-  ctxOpenedByTouch = Date.now() - lastTouchAt < 1500;
   // Kids mode hides every overlay on the way in, and `hidden` beats `.open` (it is
   // display:none !important). Without this the sheet kept rendering into a hidden element
   // and left its backdrop up: every menu after Kids mode looked dead.
@@ -395,12 +391,11 @@ function markCtxOpen() {
   const bg = $('ctx-bg');
   if (bg) bg.hidden = false;
 }
-// safety net for browsers that still emit a click on the lift of a long press: the menu
-// has just appeared under the finger, so a click in the first 350ms is not a real choice.
-// A mouse-opened menu is never guarded: right click then click is a normal, fast action.
-$('ctx').addEventListener('click', (e) => {
-  if (ctxOpenedByTouch && Date.now() - ctxOpenedAt < 350) { e.stopImmediatePropagation(); e.preventDefault(); }
-}, true);
+/* A long press suppresses the click it would otherwise produce at its own element
+   (longPress() calls preventDefault on the lift), so the sheet does not need a time window:
+   one here swallowed a deliberate tap that came 120ms after opening, which is exactly how
+   "Use in Kids Mode" looked dead on a phone. */
+
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCtx(); });
 
 let lastTouchAt = 0;

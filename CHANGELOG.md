@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.30 — 2026-11-30
+
+- **"Use in Kids Mode" works on a phone.** The sheet had its own 350ms guard so the lift of a
+  long press would not trigger an item that had just appeared under the finger. That guard
+  also swallowed a deliberate tap 120ms after opening: measured on a touch context, tapping
+  the dots and then the item produced no request at all. `longPress()` already suppresses the
+  lift's click at its own element, so the second net is gone and a fast tap lands.
+
 ## 0.8.29 — 2026-11-30
 
 - **Settings no longer opens with a sentence about itself.** "You, the library, the model
