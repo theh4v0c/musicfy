@@ -4025,7 +4025,14 @@ const server = http.createServer(async (req, res) => {
         WHERE l.played_at >= ? ${child}`).all(nowTs - 180 * 86400)) {
         if (localHour(r.ts) === hour) atThisHour.set(r.id, r);
       }
-      const strangerRows = db.prepare(`SELECT t.* FROM tracks t
+      // the same shape every other track list uses: the player decides what it can play
+      // from `owned`, `streamable` and `rung`, and a bare row has none of them
+      const trackSel = `SELECT t.*, (f.id IS NOT NULL) AS owned, f.bitrate, r.rung, r.quality,
+          (t.src_id IS NOT NULL AND t.src_id != '') AS streamable
+        FROM tracks t
+        LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
+        LEFT JOIN resolutions r ON r.track_id=t.id`;
+      const strangerRows = db.prepare(`SELECT t.id FROM tracks t
         WHERE EXISTS (SELECT 1 FROM files f WHERE f.track_id=t.id AND f.tier='owned')
           AND NOT EXISTS (SELECT 1 FROM listens l WHERE l.track_id=t.id)
         ORDER BY t.id`).all();
@@ -4033,11 +4040,12 @@ const server = http.createServer(async (req, res) => {
       let action = null;
       if (day % 2 === 0 && atThisHour.size >= 2) {
         const list = [...atThisHour.values()].slice(0, 12);
-        const tracksOut = list.map((r) => db.prepare('SELECT * FROM tracks WHERE id=?').get(r.id)).filter(Boolean);
+        const tracksOut = list.map((r) => db.prepare(`${trackSel} WHERE t.id=?`).get(r.id)).filter(Boolean);
         action = { kind: 'hour', tracks: tracksOut, artist: list[0].artist || '', plays: list.length };
       } else if (strangerRows.length) {
         const startAt = day % strangerRows.length;
-        const list = strangerRows.slice(startAt).concat(strangerRows.slice(0, startAt)).slice(0, 10);
+        const ids = strangerRows.slice(startAt).concat(strangerRows.slice(0, startAt)).slice(0, 10).map((r) => r.id);
+        const list = ids.map((id) => db.prepare(`${trackSel} WHERE t.id=?`).get(id)).filter(Boolean);
         action = { kind: 'stranger', tracks: list, never: strangerRows.length, total: trackCount };
       }
       // the sentence for an actionable fact is written by the page in its own language; the

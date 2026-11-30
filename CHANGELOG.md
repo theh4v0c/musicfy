@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.40 — 2026-11-30
+
+- **Pressing the greeting plays.** "Dig one out" responded "Nothing playable in the queue.
+  Download some tracks first." because the server handed the page bare `tracks` rows: the
+  player decides what it can play from `owned`, `streamable` and `rung`, and those were
+  missing. The greeting now returns the same row shape as every other list. Verified: the
+  click builds a queue of 10 and starts `Polynation, Marlon Penn — Sufi Pt II`.
+- `bin/smoke-touch.mjs` presses the greeting and asserts a queue and a current track, so a
+  fact that cannot play fails the build instead of the owner.
+
 ## 0.8.39 — 2026-11-30
 
 - **The kid's mast says something about her.** It read "You left off on 'Free'." — the adult

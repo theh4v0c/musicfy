@@ -152,6 +152,19 @@ const discover = await page.evaluate(async () => {
 });
 ok('discovery hides kids playlists', discover.skip || discover.fromKids === 0, JSON.stringify(discover));
 
+/* 6. the greeting's fact plays what it promises */
+const fact = await page.evaluate(async () => {
+  const btn = document.getElementById('mast-fact-go');
+  if (!btn) return { skip: true };
+  const text = btn.textContent.trim().slice(0, 60);
+  btn.click();
+  await new Promise((r) => setTimeout(r, 2500));
+  const out = { text, queue: state.queue.length, current: state.current ? state.current.title : null };
+  try { audio.pause(); } catch {}
+  return out;
+});
+ok('the greeting plays what it promises', fact.skip || (fact.queue > 0 && !!fact.current), JSON.stringify(fact));
+
 ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 
 await browser.close();
