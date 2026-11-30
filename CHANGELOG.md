@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.34 — 2026-11-30
+
+- **The sidebar's playlist filter and sort are back.** They were never removed on purpose:
+  `renderSidebar()` appended the filter, the sort and the two add buttons to `#slib`, and then
+  `renderSlibItems()` cleared `#slib` to draw the list, destroying them a millisecond later.
+  The tools now build into their own `#slib-head` above the list. The audit never asked for
+  their removal; this was a bug, not a decision.
+
 ## 0.8.33 — 2026-11-30
 
 - **Music that belongs to a kids playlist is out of the adult discovery rails.** "Fresh in

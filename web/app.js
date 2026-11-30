@@ -925,8 +925,10 @@ function goBack() {
 
 /* ============ sidebar ============ */
 function renderSidebar() {
-  const el = $('slib');
-  el.innerHTML = '';
+  // the tools live above the list, not inside it: renderSlibItems() owns #slib and clears
+  // it, which is how the filter, the sort and the two add buttons disappeared
+  const head = $('slib-head');
+  if (head) head.innerHTML = '';
   const add = document.createElement('button');
   add.className = 'slib-add';
   add.textContent = '+ New playlist';
@@ -937,7 +939,7 @@ function renderSidebar() {
     await loadPlaylists();
     toast('Listening playlist created - switch it to DJ set when you want it prepped');
   };
-  el.appendChild(add);
+  if (head) head.appendChild(add);
   const imp = document.createElement('button');
   imp.className = 'slib-add';
   imp.textContent = '+ Import Spotify playlist';
@@ -952,7 +954,7 @@ function renderSidebar() {
       openPlaylist(r.playlist, false);
     } catch (e) { toast('Import failed'); }
   };
-  el.appendChild(imp);
+  if (head) head.appendChild(imp);
 
   const tools = document.createElement('div');
   tools.className = 'slib-tools';
@@ -960,7 +962,7 @@ function renderSidebar() {
     <select class="slib-sort" id="pl-sort" aria-label="Sort playlists">
       ${PL_ORDERS.map(([v, label]) => `<option value="${v}" ${plOrder() === v ? 'selected' : ''}>${label}</option>`).join('')}
     </select>`;
-  el.appendChild(tools);
+  if (head) head.appendChild(tools);
   const filterInput = tools.querySelector('#pl-filter');
   filterInput.oninput = (e) => {
     state.plFilter = e.target.value;
