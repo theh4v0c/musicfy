@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.25 — 2026-11-30
+
+- **The Playlists page has a header instead of three labels and a sentence.** It opened with
+  "Listening lists and DJ sets, ordered and ready to open." — a line that restates the page —
+  then two more "Playlists" headings, three buttons of equal weight with Upload as the
+  primary on a page about playlists, and five sort pills on their own row.
+  - One control band: **New playlist** (primary), Upload track, From most-played on the left;
+    sort and the view switch on the right.
+  - One line of facts under it: `58 playlists · 42 DJ sets`.
+  - Sort is one select, not five pills, and stays in step with the sidebar's sort.
+  - The duplicate section heading is gone; the topbar already names the page.
+
 ## 0.8.24 — 2026-11-30
 
 - **Building a USB library no longer freezes the server.** The tree was copied with one

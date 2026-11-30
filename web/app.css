@@ -1866,3 +1866,14 @@ body.kids .kids-title-tab { display: inline; }
 .toast-bar.indet i { width: 40%; animation: toast-slide 1.2s ease-in-out infinite; }
 @keyframes toast-slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { .toast-bar.indet i { animation: none; width: 100%; opacity: .4; } }
+
+/* ---- one control band, one line of facts ---------------------------------- */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; }
+.page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.page-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.page-meta { margin: 0 0 16px; font-size: var(--fs-note); color: var(--fg-mute); }
+.link-action { background: none; border: 0; color: var(--fg-soft); font-family: inherit; font-size: var(--fs-tab); font-weight: 600; padding: 6px 2px; }
+.link-action:hover { color: var(--fg); }
+.sort-field { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-note); color: var(--fg-mute); }
+.sort-select { height: var(--h-tab); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-pill);
+  background: var(--bg-elev); color: var(--fg-soft); font-family: inherit; font-size: var(--fs-tab); font-weight: 600; }

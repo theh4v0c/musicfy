@@ -2149,19 +2149,23 @@ function matchesPlFilter(p) {
 
 function orderControls() {
   const mode = plOrder();
-  return `<div class="mode-tabs" id="pl-order">
-      ${PL_ORDERS.map(([v, label]) => `<button class="mode-tab ${mode === v ? 'on' : ''}" data-order="${v}">${label}</button>`).join('')}
-    </div>`;
+  return `<label class="sort-field">${tr('Sort')}
+    <select id="pl-order" class="sort-select">
+      ${PL_ORDERS.map(([v, label]) => `<option value="${v}"${mode === v ? ' selected' : ''}>${label}</option>`).join('')}
+    </select>
+  </label>`;
 }
 
 function bindOrderControls(rerender) {
-  document.querySelectorAll('#pl-order .mode-tab').forEach((b) => b.onclick = () => {
-    localStorage.setItem('mf-pl-order', b.dataset.order);
-    const sel = document.getElementById('pl-sort');
-    if (sel) sel.value = b.dataset.order;
+  const sel = document.getElementById('pl-order');
+  if (!sel) return;
+  sel.onchange = () => {
+    localStorage.setItem('mf-pl-order', sel.value);
+    const side = document.getElementById('pl-sort');
+    if (side) side.value = sel.value;
     renderSlibItems();
     rerender();
-  });
+  };
 }
 
 async function renderLibrary() {
@@ -2169,15 +2173,18 @@ async function renderLibrary() {
   setNav('library'); state.playlistId = null; renderSidebar();
   $('view-title').textContent = tr('Playlists');
   const v = $('view');
+  const all = ownerPlaylists();
+  const dj = all.filter((x) => x.kind !== 'listen').length;
   v.innerHTML = `<h1 class="sr-only">Playlists</h1>
-    <p class="page-sub">Listening lists and DJ sets, ordered and ready to open.</p>
-    <div class="lib-actions">
-      <button class="btn btn-primary" id="lib-upload">Upload track</button>
-      <button class="btn btn-ghost" id="lib-newpl">New playlist</button>
-      <button class="btn btn-ghost" id="hist-import">Playlist from most-played</button>
+    <div class="page-head">
+      <div class="page-actions">
+        <button class="btn btn-primary" id="lib-newpl">New playlist</button>
+        <button class="btn btn-ghost" id="lib-upload">Upload track</button>
+        <button class="link-action" id="hist-import">From most-played</button>
+      </div>
+      <div class="page-tools">${orderControls()}${viewSwitch('library', libView())}</div>
     </div>
-    <div class="sec-title" style="margin-top:0">Playlists <small>${Number(ownerPlaylists().length).toLocaleString(LOC())} TOTAL</small></div>
-    <div class="list-bar">${orderControls()}${viewSwitch('library', libView())}</div>
+    <p class="page-meta">${Number(all.length).toLocaleString(LOC())} ${tr('playlists')} · ${Number(dj).toLocaleString(LOC())} ${tr('DJ sets')}</p>
     <div class="pgrid" id="lib-grid"></div>
     <div id="lib-kids"></div>`;
   const drawGrid = (view) => {
