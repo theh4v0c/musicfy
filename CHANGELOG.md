@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.28 — 2026-11-30
+
+- **The Settings row in the rail spans the rail.** It was a 114px stub under a full-width
+  rule while every other row is 247px wide, so it read as an object parked below the playlist
+  list rather than the last entry of the sidebar. Same fix for the Grown-ups row in kids mode.
+
 ## 0.8.27 — 2026-11-30
 
 - **The recommendation stopped repeating itself.** Three causes, all in `recommend.build`:

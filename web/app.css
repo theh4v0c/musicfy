@@ -90,6 +90,9 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
 .snav-btn:hover { color: var(--fg); background: var(--bg-elev2); }
 .snav-btn.on { color: var(--fg); background: var(--bg-elev2); }
 .side-settings { margin-top: auto; padding: 8px 12px 14px; border-top: 1px solid var(--line); }
+/* the button was a 114px stub while every other rail row spans the rail: it read as a
+   foreign object parked under the playlist list */
+.side-settings .snav-btn, body.kids .side-kids .snav-btn { width: 100%; }
 .snav-group { font-family: var(--mono); font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--fg-mute); padding: 16px 12px 2px; }
 .slib-label { font-family: var(--mono); font-size: 10px; letter-spacing: .16em; color: var(--fg-mute); padding: 20px 22px 8px; }
 .slib-label em { font-style: normal; color: var(--acc); }
