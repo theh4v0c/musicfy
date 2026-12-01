@@ -2020,7 +2020,14 @@ async function openPlaylist(pid, push = true) {
   paintPlMode();
   const totalS = list.reduce((a, t) => a + (t.duration || 0), 0);
   pldurEl.textContent = list.length ? `${Math.round(totalS / 60).toLocaleString(LOC())} min` : '';
-  state.sort = { key: 'pos', dir: 1 };
+  // the playlist's own order is the default; a sort you picked is remembered
+  state.sort = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('mf-pl-tracks-sort') || 'null');
+      if (saved && typeof saved.key === 'string' && (saved.dir === 1 || saved.dir === -1)) return saved;
+    } catch {}
+    return { key: 'pos', dir: 1 };
+  })();
   function paintPlMode() {
     const mode = plView();
     const head = document.getElementById('pl-thead');
@@ -2097,6 +2104,7 @@ async function openPlaylist(pid, push = true) {
   $('pl-thead').querySelectorAll('.th').forEach(th => th.onclick = () => {
     const k = th.dataset.key; if (!k) return;
     state.sort = state.sort.key === k ? { key: k, dir: -state.sort.dir } : { key: k, dir: 1 };
+    try { localStorage.setItem('mf-pl-tracks-sort', JSON.stringify(state.sort)); } catch {}
     renderRows();
   });
   renderRows();
@@ -2763,7 +2771,7 @@ async function renderSongs(push = true) {
       <div class="th" data-key="title">TITLE</div>
       <div class="th" data-key="artist">ARTIST</div>
       <div class="th" data-key="album">ALBUM</div>
-      <div class="th" data-key="added_at">DATE ADDED</div>
+      <div class="th" data-key="owned_at">DATE ADDED</div>
       <div></div>
       <div>SOURCE</div>
       <div class="th" data-key="duration" style="text-align:right">TIME</div>
@@ -2778,7 +2786,14 @@ async function renderSongs(push = true) {
   state.genreFilter = null;
   // the page arrives in the catalogue's own order, which is what the "#" column counts;
   // starting on "title" made the first click on "#" land on the order already on screen
-  let sort = { key: 'pos', dir: 1 };
+  // newest download first by default; the header click is remembered across visits
+  let sort = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('mf-songs-sort') || 'null');
+      if (saved && typeof saved.key === 'string' && (saved.dir === 1 || saved.dir === -1)) return saved;
+    } catch {}
+    return { key: 'owned_at', dir: -1 };
+  })();
   let limit = 60;
   let browse = null;
 
@@ -3062,7 +3077,12 @@ async function renderSongs(push = true) {
       // the order the page loaded is position one; the header toggles it
       if (sort.dir === -1) list.reverse();
     } else {
+      // dates and counts compare as numbers even when a row has no value (a mirrored track
+      // has no owned_at); the empty ones sink instead of turning the whole column into text
+      const NUMERIC = new Set(['owned_at', 'added_at', 'duration', 'bpm', 'plays', 'pos', 'year']);
+      const num = (v) => (v == null || v === '' ? -Infinity : Number(v));
       list.sort((a, b) => {
+        if (NUMERIC.has(sort.key)) return (num(a[sort.key]) - num(b[sort.key])) * sort.dir;
         const va = a[sort.key] ?? '', vb = b[sort.key] ?? '';
         if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * sort.dir;
         return String(va).localeCompare(String(vb), LOC()) * sort.dir;
@@ -3115,7 +3135,9 @@ async function renderSongs(push = true) {
   const sth2 = $('songs-thead');
   if (sth2) sth2.querySelectorAll('.th').forEach((th) => th.onclick = () => {
     const k = th.dataset.key; if (!k) return;
-    sort = sort.key === k ? { key: k, dir: -sort.dir } : { key: k, dir: 1 };
+    // a new column starts newest-first for dates, A-Z for text; the choice is remembered
+    sort = sort.key === k ? { key: k, dir: -sort.dir } : { key: k, dir: k === 'owned_at' || k === 'added_at' ? -1 : 1 };
+    try { localStorage.setItem('mf-songs-sort', JSON.stringify(sort)); } catch {}
     draw();
   });
   paintChips();

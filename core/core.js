@@ -5305,7 +5305,7 @@ const server = http.createServer(async (req, res) => {
           t.duration, t.bpm, t.key, t.key_scale, t.loudness, t.has_art, t.format, t.track_no,
           t.added_at, t.updated_at, t.meta_locked,
           (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable,
-          f.bitrate, r.rung, r.quality
+          f.bitrate, f.added_at AS owned_at, r.rung, r.quality
         FROM tracks t
         LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
         LEFT JOIN resolutions r ON r.track_id=t.id

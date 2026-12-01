@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.60 — 2026-12-01
+
+- **The library opens on the newest download, and remembers the order you choose.** The sort
+  was a local variable reset to the load order on every visit, so nothing you picked ever
+  survived. It defaults to `owned_at` descending — the moment the file arrived, not the
+  moment the catalogue row was created — stored in `mf-songs-sort`, and a header click writes
+  it. Playlist detail keeps its order the same way (`mf-pl-tracks-sort`, still defaulting to
+  the playlist's own order).
+- `/api/tracks` now carries `owned_at` (`files.added_at` of the owned copy, from the join it
+  already had — no extra query). A mirrored track has none, and the comparator sinks empty
+  dates instead of turning the column into text.
+- The DATE ADDED header sorts by `owned_at`, which is what "most recently downloaded" means.
+- Property: the library opens on the newest download, a header click is stored, and the order
+  survives a reload.
+
 ## 0.8.59 — 2026-12-01
 
 - **The sidebar's sort no longer clips its own label.** The filter and the sort shared one

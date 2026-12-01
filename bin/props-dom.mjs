@@ -367,6 +367,37 @@ test('a sort control fits its longest option', { skip }, async () => {
   } finally { await desktop.close(); }
 });
 
+test('the library opens on the newest download and keeps the order you pick', { skip }, async () => {
+  const tracks = await (await fetch(`${core.base}/api/tracks`)).json();
+  const newest = [...tracks].sort((a, b) => (Number(b.owned_at) || 0) - (Number(a.owned_at) || 0))[0];
+  assert.ok(newest, 'tracks with an owned_at');
+
+  const ctx = await browser.newContext({ ...require('playwright').devices['iPhone 13'] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${core.base}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1200);
+    await go(page, 'library');
+    await page.waitForSelector('#songs-list .trow', { timeout: 15000 });
+    const first = await page.textContent('#songs-list .trow .tt');
+    assert.equal(first.trim(), newest.title, `the library does not start on the newest download (${newest.title})`);
+
+    await page.evaluate(() => [...document.querySelectorAll('#songs-thead .th')].find((e) => e.dataset.key === 'title').click());
+    await page.waitForTimeout(400);
+    const sortedFirst = (await page.textContent('#songs-list .trow .tt')).trim();
+    const stored = await page.evaluate(() => localStorage.getItem('mf-songs-sort'));
+    assert.equal(stored, JSON.stringify({ key: 'title', dir: 1 }), 'the chosen order was not stored');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1500);
+    await go(page, 'library');
+    await page.waitForSelector('#songs-list .trow', { timeout: 15000 });
+    const afterReload = (await page.textContent('#songs-list .trow .tt')).trim();
+    assert.equal(afterReload, sortedFirst, 'the order did not survive a reload');
+    assert.notEqual(afterReload, newest.title, 'the reload fell back to the default order');
+  } finally { await ctx.close(); }
+});
+
 test('kids mode never shows the icon rail', { skip }, async () => {
   // a session that had the sidebar collapsed opened Kids on a 68px rail: two thumbnails and
   // "53 / songs / · 3 / lists" in a column
