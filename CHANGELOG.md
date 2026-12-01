@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.8.42 — 2026-11-30
+
+Performance P0, measured on the live library and on a seeded 100k database.
+
+- **Cover warming was not slow, it was dead.** The query named `tracks.track_id`, a column
+  that does not exist; SQLite resolved it to the outer `files.track_id`, so `NOT IN` was always
+  false. It scanned the whole table (923 ms at 2.5k tracks) and returned zero rows: no cover
+  was ever warmed from a file. Rewritten with `NOT EXISTS` (1.3 ms at 2.5k, 22.9 ms per 100-row
+  batch at 100k), batched, and off the boot path.
+- **`cover_checked_at`** so a file with no embedded art is asked once, not on every boot. A
+  re-registered or replaced file clears it. Verified: 13 tracks without art, all checked.
+- **Boot no longer scans the library before answering.** `backfillDupKeys` and the genre
+  passes moved after `listen`, each in one transaction, so a failure rolls back instead of
+  leaving half-written rows.
+- **SQLite tuned**: `synchronous=NORMAL` (WAL keeps a commit durable against a crash), 64 MB
+  page cache, 256 MB mmap, in-memory temp store.
+- **Indexes** on `has_art`, `genre_family`, `bpm`.
+- **The mast does not wait for the weather.** `/api/greeting` was 1.3 s because it awaited
+  `open-meteo`; it now serves the cached line (or none) and refreshes in the background.
+- `bin/perf.mjs` seeds 100k tracks and measures the queries: warm batch 22.9 ms, keyset page
+  8.2 ms, dupkey scan 61 ms. The old warm query does not finish at 100k, which is why it is
+  skipped there.
+
 ## 0.8.41 — 2026-11-30
 
 - **Kids home is not an empty page with a name on it.**

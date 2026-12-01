@@ -160,6 +160,14 @@ try { db.function('mf_fold', { deterministic: true }, (v) => foldLower(v)); } ca
 // analysis, downloads and a maintenance script can write at once: wait for the lock
 db.exec('PRAGMA busy_timeout=5000');
 try { db.exec('PRAGMA journal_mode=WAL'); } catch {}
+// WAL already makes a commit durable against a process crash; NORMAL drops the extra fsync
+// per commit that only protects against power loss, and the caches are sized for a Pi.
+try {
+  db.exec('PRAGMA synchronous=NORMAL');
+  db.exec('PRAGMA cache_size=-64000');
+  db.exec('PRAGMA mmap_size=268435456');
+  db.exec('PRAGMA temp_store=MEMORY');
+} catch {}
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 try { db.exec('ALTER TABLE jobs ADD COLUMN progress REAL DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE jobs ADD COLUMN updated_at INTEGER'); } catch {}
@@ -245,7 +253,8 @@ function backfillDupKeys() {
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_tracks_dup ON tracks(dup_key)');
 }
-backfillDupKeys();
+// backfillDupKeys() runs after the server is healthy: it scans every row, and the boot path
+// is not the place for a full pass.
 
 // columns for playlist entries that stream from a source instead of a local file
 for (const col of ['src_kind TEXT', 'src_id TEXT', 'src_url TEXT', 'isrc TEXT', 'beat_grid TEXT', 'track_no INTEGER', 'disc_no INTEGER']) {
@@ -389,10 +398,13 @@ function upsertFile({ track_id, path: p, tier, bitrate, size, mtime, external })
     if (row.track_id !== track_id) db.prepare('UPDATE files SET track_id=? WHERE id=?').run(track_id, row.id);
     db.prepare('UPDATE files SET tier=?, bitrate=COALESCE(?,bitrate), size=COALESCE(?,size), mtime=COALESCE(?,mtime), external=COALESCE(?,external) WHERE id=?')
       .run(tier, bitrate || null, size || null, mtime || null, external == null ? null : (external ? 1 : 0), row.id);
+    // the bytes behind this path may have changed: let the warmer look again
+    try { db.prepare('UPDATE tracks SET cover_checked_at=NULL WHERE id=?').run(track_id); } catch {}
     return row.id;
   }
   const r = db.prepare(`INSERT INTO files (track_id,path,tier,bitrate,size,mtime,external,added_at) VALUES (?,?,?,?,?,?,?,?)`)
     .run(track_id, p, tier, bitrate || null, size || null, mtime || null, external ? 1 : 0, now());
+  try { db.prepare('UPDATE tracks SET cover_checked_at=NULL WHERE id=?').run(track_id); } catch {}
   return Number(r.lastInsertRowid);
 }
 
@@ -460,6 +472,21 @@ function httpGet(url, { timeout = 15000, maxBytes = 8 * 1024 * 1024 } = {}) {
   });
 }
 // external lookups must never hold a request open indefinitely
+let weatherRefreshing = false;
+async function refreshWeather(key, lat, lon) {
+  if (weatherRefreshing) return;
+  weatherRefreshing = true;
+  try {
+    const w = await httpGetTimed(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code`, 3000);
+    const cur = (JSON.parse(w) || {}).current || {};
+    const temp = Math.round(Number(cur.temperature_2m));
+    if (Number.isFinite(temp)) {
+      weatherCache = { at: Date.now(), key, data: { temp, word: weatherWord(cur.weather_code) } };
+    }
+  } catch { /* the greeting simply has no weather line today */ }
+  finally { weatherRefreshing = false; }
+}
+
 function httpGetTimed(url, ms = 6000) {
   return Promise.race([
     httpGet(url),
@@ -1239,7 +1266,7 @@ const LADDER_TTL = Number(process.env.MUSICFY_LADDER_TTL || 5 * 60 * 1000);
 const ladderCache = new Map();
 
 // 4. schema version, so column changes stop being invisible
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 function currentVersion() {
   try {
     const row = db.prepare('SELECT value FROM meta WHERE key=?').get('schema_version');
@@ -1360,6 +1387,15 @@ function migrate() {
         ms_played INTEGER DEFAULT 0
       )`);
       db.exec('CREATE INDEX IF NOT EXISTS idx_kids_listens ON kids_listens(track_id, played_at)');
+    }],
+    [10, () => {
+      // cover warming needs to know which tracks were already asked about, otherwise a file
+      // with no embedded art is retried on every boot for ever
+      try { db.exec('ALTER TABLE tracks ADD COLUMN cover_checked_at INTEGER'); } catch {}
+      // the three columns the read paths filter on most
+      db.exec('CREATE INDEX IF NOT EXISTS ix_tracks_has_art ON tracks(has_art)');
+      db.exec('CREATE INDEX IF NOT EXISTS ix_tracks_family ON tracks(genre_family)');
+      db.exec('CREATE INDEX IF NOT EXISTS ix_tracks_bpm ON tracks(bpm)');
     }],
   ];
   for (const [version, run] of steps) {
@@ -1484,21 +1520,33 @@ function extractCover(tid, filePath) {
   });
 }
 
+/* Covers are warmed in batches, off the boot path, and only for tracks that have never been
+   asked. The old query named a column that does not exist (`tracks.track_id`), which SQLite
+   resolved to the outer `files.track_id`: the subquery was the file's own id repeated, NOT IN
+   was always false, and it returned nothing after scanning the whole table. */
 async function warmCovers() {
-  const rows = db.prepare(`SELECT f.track_id, f.path FROM files f WHERE f.tier='owned' AND f.track_id NOT IN
-    (SELECT track_id FROM tracks WHERE has_art=1)`).all();
-  const have = db.prepare('SELECT id, has_art FROM tracks').all();
-  const artMap = new Map(have.map(r => [r.id, r.has_art]));
   let done = 0;
-  for (const r of rows) {
-    if (artMap.get(r.track_id)) continue;
-    const ok = await extractCover(r.track_id, r.path);
-    db.prepare('UPDATE tracks SET has_art=? WHERE id=?').run(ok ? 1 : 0, r.track_id);
-    artMap.set(r.track_id, ok ? 1 : 0);
-    done++;
-    if (done % 50 === 0) log('cover', `warmed ${done}/${rows.length}`);
+  for (;;) {
+    const batch = db.prepare(`SELECT t.id tid,
+        (SELECT f.path FROM files f WHERE f.track_id=t.id AND f.tier='owned' ORDER BY f.id LIMIT 1) path
+      FROM tracks t
+      WHERE COALESCE(t.has_art,0)=0 AND t.cover_checked_at IS NULL
+        AND EXISTS (SELECT 1 FROM files f WHERE f.track_id=t.id AND f.tier='owned')
+      ORDER BY t.id LIMIT 100`).all();
+    if (!batch.length) break;
+    for (const r of batch) {
+      let ok = 0;
+      try {
+        // a missing file is a decision, not a failure to retry: mark it and move on
+        if (r.path && fs.existsSync(r.path)) ok = (await extractCover(r.tid, r.path)) ? 1 : 0;
+      } catch { ok = 0; }
+      try { db.prepare('UPDATE tracks SET has_art=?, cover_checked_at=? WHERE id=?').run(ok, now(), r.tid); } catch {}
+      done += 1;
+    }
+    if (done % 500 === 0) log('cover', `warmed ${done}`);
+    await new Promise((res) => setImmediate(res));
   }
-  log('cover', `cover warm complete: ${done} processed`);
+  if (done) log('cover', `cover warm complete: ${done} processed`);
 }
 
 // ---------- listens ----------
@@ -3934,18 +3982,14 @@ const server = http.createServer(async (req, res) => {
       const lat = Number(s.latitude);
       const lon = Number(s.longitude);
       const city = String(s.city || '');
+      // The mast never waits for a forecast. A cached value is shown, even if it is old, and
+      // a refresh runs in the background: this call was 1.3s of the first screen.
       let weather = null;
       if (city && Number.isFinite(lat) && Number.isFinite(lon)) {
         const wkey = `${lat},${lon}`;
-        if (weatherCache.key === wkey && Date.now() - weatherCache.at < 10 * 60 * 1000) {
-          weather = weatherCache.data;
-        } else {
-          try {
-            const w = await httpGetTimed(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code`);
-            const cur = (JSON.parse(w) || {}).current || {};
-            weather = { temp: Math.round(Number(cur.temperature_2m)), word: weatherWord(cur.weather_code) };
-            weatherCache = { at: Date.now(), key: wkey, data: weather };
-          } catch {}
+        if (weatherCache.key === wkey) weather = weatherCache.data;
+        if (weatherCache.key !== wkey || Date.now() - weatherCache.at > 10 * 60 * 1000) {
+          refreshWeather(wkey, lat, lon);
         }
       }
       const weatherLine = weather
@@ -6313,11 +6357,7 @@ process.on('unhandledRejection', (e) => {
 try { migrate(); } catch (e) { console.error('[migrate]', e.message); }
 // families are derived from the genre text already stored; keep them honest without a
 // network round trip. Cheap (one pass), idempotent, and only touches rows that differ.
-try {
-  const fixed = genre.reclassify(db);
-  const restored = genre.restoreFromCache(db);
-  if (fixed || restored) console.log('[genre] families: reclassified', fixed, '· restored', restored);
-} catch (e) { console.error('[genre] reclassify failed:', e.message); }
+
 checkDependencies();
 
 // a download that stops reporting progress is dead weight: reap it and free its slot
@@ -6352,4 +6392,27 @@ server.listen(PORT, BIND, () => {
   }
 });
 console.log(`MUSICFY core on :${PORT}`);
-warmCovers().catch(e => log('error', `cover warm: ${e.message}`));
+/* Maintenance that scans the library runs after the port is open, in one transaction per
+   pass, so a big library never delays /health and a failure cannot leave half-written rows. */
+function deferredBoot() {
+  try {
+    db.exec('BEGIN');
+    backfillDupKeys();
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch {}
+    console.error('[dupkey]', e.message);
+  }
+  try {
+    db.exec('BEGIN');
+    const fixed = genre.reclassify(db);
+    const restored = genre.restoreFromCache(db);
+    db.exec('COMMIT');
+    if (fixed || restored) console.log('[genre] families: reclassified', fixed, '· restored', restored);
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch {}
+    console.error('[genre] reclassify failed:', e.message);
+  }
+  setTimeout(() => warmCovers().catch((e) => log('error', `cover warm: ${e.message}`)), 2500);
+}
+setTimeout(deferredBoot, 1200);
