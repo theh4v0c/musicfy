@@ -77,11 +77,12 @@ const ins = db.prepare('INSERT INTO listens (track_id, played_at) VALUES (?,?)')
 for (let i = 0; i < 40000; i += 1) ins.run((i % 3000) + 1, e - (i % 300) * 3600);
 db.exec('COMMIT');
 db.exec(`INSERT OR REPLACE INTO track_stats (track_id, plays, last_play, owned, liked, npl)
-  SELECT t.id, (SELECT COUNT(*) FROM listens l WHERE l.track_id=t.id),
-    (SELECT MAX(l.played_at) FROM listens l WHERE l.track_id=t.id),
-    (SELECT COUNT(*) FROM files f WHERE f.track_id=t.id AND f.tier='owned'),
-    (SELECT COUNT(*) FROM likes k WHERE k.track_id=t.id),
-    (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.track_id=t.id) FROM tracks t`);
+  SELECT t.id, COALESCE(p.n,0), p.m, COALESCE(o.n,0), COALESCE(k.n,0), COALESCE(l.n,0)
+  FROM tracks t
+  LEFT JOIN (SELECT track_id, COUNT(*) n, MAX(played_at) m FROM listens GROUP BY track_id) p ON p.track_id=t.id
+  LEFT JOIN (SELECT track_id, COUNT(*) n FROM files WHERE tier='owned' GROUP BY track_id) o ON o.track_id=t.id
+  LEFT JOIN (SELECT track_id, COUNT(*) n FROM likes GROUP BY track_id) k ON k.track_id=t.id
+  LEFT JOIN (SELECT track_id, COUNT(*) n FROM playlist_tracks GROUP BY track_id) l ON l.track_id=t.id`);
 const recommend = await import('../core/recommend.js');
 const rec = time(() => recommend.build(db, { days: 30, limit: 40, seed: 1 }));
 console.log(`recommend (100k, stats)  ${rec.ms.toFixed(1)} ms  ${rec.r && rec.r.picks ? rec.r.picks.length : 0} picks`);

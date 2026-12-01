@@ -4,6 +4,10 @@
 // feature proximity (genre family, key, tempo). No model required, so it cannot drift.
 const { camelotOf, harmonicScore } = require('./harmonic');
 
+// The listens aggregate is the same answer for every request in a minute: a page renders the
+// greeting, the rotation and A&R together, and each one walks the same plays.
+let profileCache = { key: '', at: 0, rows: null };
+
 /* Deterministic PRNG: the same seed gives the same list, so a weekly playlist is stable,
  * while a fresh seed on an explicit refresh gives a different cut of the same quality. */
 function rng(seed) {
@@ -28,23 +32,25 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
   const childClause = includeChildren ? '' : "AND COALESCE(t.genre_family,'') != 'children'";
   // ORDER BY last: the old query had no order, so the same arbitrary forty rows were the
   // seeds on every call, which is a recommendation that never moves
-  const recent = db.prepare(`SELECT l.track_id id, COUNT(*) plays, MAX(l.played_at) last FROM listens l
-    JOIN tracks t ON t.id=l.track_id
-    WHERE l.played_at >= ? ${childClause} GROUP BY l.track_id ORDER BY last DESC`).all(since);
-  const recentWeight = new Map(recent.map((r) => [r.id, r.plays]));
-  const lastPlay = new Map(recent.map((r) => [r.id, r.last]));
+  // One pass over the profile window. The 30-day seeds, the 90-day families, the tempo and
+  // the keys all fall out of these rows; this used to walk listens twice.
+  const profileSince = now - Math.max(days, 90) * 86400;
+  const cacheKey = `${days}|${includeChildren ? 1 : 0}`;
+  let windowRows;
+  if (profileCache.key === cacheKey && Date.now() - profileCache.at < 60000) {
+    windowRows = profileCache.rows;
+  } else {
+    windowRows = db.prepare(`SELECT l.track_id id, COUNT(*) plays, MAX(l.played_at) last,
+        t.genre_family fam, t.bpm bpm, t.key k, t.key_scale ks
+      FROM listens l JOIN tracks t ON t.id=l.track_id
+      WHERE l.played_at >= ? ${childClause} GROUP BY l.track_id`).all(profileSince);
+    profileCache = { key: cacheKey, at: Date.now(), rows: windowRows };
+  }
+  const recent = windowRows.filter((r) => r.last >= since).sort((a, b) => b.last - a.last);
   lap('recent');
 
-  // the taste profile reads a longer window than "what is playing now", and no single track
-  // counts more than three times: one track on repeat was deciding the whole page
-  const profileSince = now - Math.max(days, 90) * 86400;
-  const profileRows = db.prepare(`SELECT l.track_id id, COUNT(*) plays FROM listens l
-    JOIN tracks t ON t.id=l.track_id
-    WHERE l.played_at >= ? ${childClause} GROUP BY l.track_id`).all(profileSince);
-  const profileWeight = new Map(profileRows.map((r) => [r.id, Math.min(3, r.plays)]));
-
   // 2. what used to play with it, from the historical co-listening graph
-  const seeds = recent.slice(0, 40).map((r) => r.id);
+  const seeds = recent.slice(0, 24).map((r) => r.id);
   const neighbours = new Map();
   if (seeds.length) {
     // one query for the artists, one for their edges: this used to be 80 round trips
@@ -66,30 +72,22 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
   const maxEdge = Math.max(1, ...neighbours.values());
   lap('seeds');
 
-  // 3. the only rows scoring can see: the ones this listener could plausibly get. The
-  // profile below is SQL aggregates over the listens, not a scan of the whole library that
-  // the old code then filtered in JavaScript.
-  // one pass over the window for both the families and the tempo: each track counts at most
-  // three times, so one record on repeat cannot decide the page
-  const famRows = db.prepare(`WITH x AS (SELECT track_id, COUNT(*) n FROM listens WHERE played_at >= ? GROUP BY track_id)
-    SELECT t.genre_family f, SUM(MIN(x.n,3)) w,
-      SUM(CASE WHEN t.bpm > 0 THEN t.bpm * MIN(x.n,3) ELSE 0 END) bw,
-      SUM(CASE WHEN t.bpm > 0 THEN MIN(x.n,3) ELSE 0 END) nw
-    FROM x JOIN tracks t ON t.id=x.track_id
-    WHERE t.genre_family IS NOT NULL AND t.genre_family != ''
-      ${includeChildren ? '' : "AND t.genre_family != 'children'"}
-    GROUP BY t.genre_family ORDER BY w DESC LIMIT 6`).all(profileSince);
-  const bpmRow = {
-    s: famRows.reduce((a, r) => a + (r.bw || 0), 0),
-    w: famRows.reduce((a, r) => a + (r.nw || 0), 0),
-  };
-  const keyRows = db.prepare(`SELECT t.key, t.key_scale FROM listens l JOIN tracks t ON t.id=l.track_id
-    WHERE l.played_at >= ? AND t.key IS NOT NULL AND t.key != '' ORDER BY l.played_at DESC LIMIT 40`).all(profileSince);
-  const keys = keyRows.map((r) => camelotOf(r.key, r.key_scale)).filter(Boolean);
-
+  // 3. the profile comes from the rows already in memory: families and tempo, each track
+  // counting at most three times, and the keys of the most recent forty
   const famCount = {};
-  for (const r of famRows) famCount[r.f] = r.w;
-  const famRanked = famRows.map((r) => [r.f, r.w]);
+  let bpmS = 0, bpmW = 0;
+  for (const r of windowRows) {
+    const w = Math.min(3, r.plays || 1);
+    if (r.fam && (includeChildren || r.fam !== 'children')) famCount[r.fam] = (famCount[r.fam] || 0) + w;
+    if (r.bpm) { bpmS += r.bpm * w; bpmW += w; }
+  }
+  const keys = [];
+  for (const r of recent.slice(0, 40)) {
+    const c = camelotOf(r.k, r.ks);
+    if (c) keys.push(c);
+  }
+  const bpmRow = { s: bpmS, w: bpmW };
+  const famRanked = Object.entries(famCount).sort((a, b) => b[1] - a[1]);
   const famTop = famRanked.length ? famRanked[0][1] : 0;
   const famScore = new Map(famRanked.slice(0, 3).map(([f, n]) => [f, famTop ? n / famTop : 0]));
   const topFamily = famRanked[0];
@@ -101,15 +99,20 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
   const cutoff = now - 14 * 86400;
   const famIn = famRanked.slice(0, 3).map(([f]) => f);
   const famSql = famIn.length ? `AND (t.genre_family IN (${famIn.map(() => '?').join(',')}) OR COALESCE(s.plays,0) = 0)` : '';
-  const pool = db.prepare(`SELECT t.id, t.title, t.artist, t.genre_family, t.bpm, t.key, t.key_scale,
+  const poolSel = `SELECT t.id, t.title, t.artist, t.genre_family, t.bpm, t.key, t.key_scale,
       COALESCE(s.plays,0) plays, s.last_play last, COALESCE(s.owned,0) owned
-    FROM tracks t LEFT JOIN track_stats s ON s.track_id=t.id
-    WHERE COALESCE(s.owned,0) > 0
-      ${includeChildren ? '' : "AND COALESCE(t.genre_family,'') != 'children'"}
-      AND (s.last_play IS NULL OR s.last_play < ?)
-      ${famSql}
-    ORDER BY s.last_play ASC
-    LIMIT 3000`).all(cutoff, ...famIn);
+    FROM track_stats s JOIN tracks t ON t.id=s.track_id
+    WHERE s.owned > 0
+      ${includeChildren ? '' : "AND COALESCE(t.genre_family,'') != 'children'"}`;
+  // Two tiers: what has never been played (the index on last_play answers this without a
+  // sort), then the ones heard long ago, only as many as the first tier left to fill.
+  const pool = db.prepare(`${poolSel} AND s.last_play IS NULL ${famSql} LIMIT 2000`).all(...famIn);
+  if (pool.length < 2000) {
+    const need = 2000 - pool.length;
+    pool.push(...db.prepare(`${poolSel} AND s.last_play IS NOT NULL AND s.last_play < ? ${famSql}
+      ORDER BY (2000 - MIN(s.plays, 2000)) + (s.owned * 0) DESC, s.last_play ASC LIMIT ?`)
+      .all(cutoff, ...famIn, need));
+  }
   lap('pool');
 
   const playlisted = excludePlaylisted

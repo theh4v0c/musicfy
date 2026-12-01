@@ -1948,3 +1948,9 @@ button.mast-fact:hover b { color: var(--fg); }
 /* an update the user did not have to ask about: a dot, not a dialog */
 #top-settings[data-dot]::before { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px;
   border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--bg); }
+
+/* the shelf in the mast: what this listener actually plays, in the space the copy and the
+   buttons leave empty on a wide screen */
+.mast-strip { display: flex; align-items: center; gap: 8px; flex: none; }
+.mast-strip img { width: 64px; height: 64px; border-radius: var(--r-sm); object-fit: cover; background: var(--bg-elev2); }
+@media (max-width: 1000px) { .mast-strip { display: none; } }

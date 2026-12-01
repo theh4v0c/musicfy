@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.44 — 2026-12-01
+
+- **The mast has a shelf**: the five covers of what this listener actually plays, most played
+  first, in the space the greeting and the buttons left empty. Hidden under 1000px, where
+  there is no space to give.
+- **Performance 1.3 is in.** `track_stats` (schema 11) is a materialised row per track —
+  plays, last play, owned, liked, playlist count — kept true by triggers on `listens`,
+  `likes`, `files` and `playlist_tracks`, so a bulk import and a future endpoint cannot drift
+  it. Verified on the live library: 2,547 tracks, 2,547 rows, **0 rows disagreeing** with the
+  source tables, 0 tracks without a row.
+  - `recommend` reads it instead of three correlated subqueries per track, seeds its graph in
+    two queries instead of eighty, derives the profile from one pass over the plays, and caps
+    the candidate pool in SQL. **367 ms → 23 ms at 100k** (`bin/perf.mjs`, budget 30).
+  - `mood.select` and `/api/discover` read the same stats: no more per-row counts on the
+    Home path.
+  - The profile aggregate is cached for 60 s — it changes at most once per play, and the
+    greeting, rotation and A&R were each walking the same plays.
+- The migration backfill uses four grouped scans, not four correlated subqueries per track
+  (400,000 index lookups at 100k).
+
 ## 0.8.43 — 2026-12-01
 
 - **The greeting's fact wraps instead of being cut.** On a phone the line was forced to

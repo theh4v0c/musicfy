@@ -1432,14 +1432,15 @@ function migrate() {
         npl INTEGER NOT NULL DEFAULT 0)`);
       db.exec('CREATE INDEX IF NOT EXISTS ix_stats_plays ON track_stats(plays)');
       db.exec('CREATE INDEX IF NOT EXISTS ix_stats_last ON track_stats(last_play)');
+      // four grouped scans, not four correlated subqueries per track: at 100k the latter is
+      // 400,000 index lookups before the server answers
       db.exec(`INSERT OR REPLACE INTO track_stats (track_id, plays, last_play, owned, liked, npl)
-        SELECT t.id,
-          (SELECT COUNT(*) FROM listens l WHERE l.track_id=t.id),
-          (SELECT MAX(l.played_at) FROM listens l WHERE l.track_id=t.id),
-          (SELECT COUNT(*) FROM files f WHERE f.track_id=t.id AND f.tier='owned'),
-          (SELECT COUNT(*) FROM likes k WHERE k.track_id=t.id),
-          (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.track_id=t.id)
-        FROM tracks t`);
+        SELECT t.id, COALESCE(p.n,0), p.m, COALESCE(o.n,0), COALESCE(k.n,0), COALESCE(l.n,0)
+        FROM tracks t
+        LEFT JOIN (SELECT track_id, COUNT(*) n, MAX(played_at) m FROM listens GROUP BY track_id) p ON p.track_id=t.id
+        LEFT JOIN (SELECT track_id, COUNT(*) n FROM files WHERE tier='owned' GROUP BY track_id) o ON o.track_id=t.id
+        LEFT JOIN (SELECT track_id, COUNT(*) n FROM likes GROUP BY track_id) k ON k.track_id=t.id
+        LEFT JOIN (SELECT track_id, COUNT(*) n FROM playlist_tracks GROUP BY track_id) l ON l.track_id=t.id`);
       // Triggers, not write sites: a bulk import and a future endpoint both go through SQL,
       // and a missed call site would drift silently. A stats row is the count, by construction.
       db.exec(`
@@ -4178,6 +4179,10 @@ const server = http.createServer(async (req, res) => {
       const sub = [music, weatherLine].filter(Boolean).join(' · ');
       const line = weatherLine;
       const fact = music;
+      // the mast's shelf: the covers of what this listener actually plays, most played first
+      const covers = db.prepare(`SELECT t.album a FROM listens l JOIN tracks t ON t.id=l.track_id
+        WHERE l.played_at >= ? AND t.album IS NOT NULL AND t.album != '' ${child}
+        GROUP BY t.album ORDER BY COUNT(*) DESC LIMIT 5`).all(nowTs - 30 * 86400).map((r) => r.a);
       const plays = db.prepare('SELECT COUNT(*) c FROM listens').get().c;
       const tracks = db.prepare('SELECT COUNT(*) c FROM tracks').get().c;
       const artists = db.prepare("SELECT COUNT(DISTINCT artist) c FROM tracks WHERE artist IS NOT NULL AND artist != ''").get().c;
@@ -4202,7 +4207,7 @@ const server = http.createServer(async (req, res) => {
         key_scale: last.key_scale || null, has_art: !!last.has_art, at: last.played_at,
       } : null;
       return json(res, 200, {
-        name, part, hour, weather, city, sub, line, fact, last: lastOut,
+        name, part, hour, weather, city, sub, line, fact, covers, last: lastOut,
         // a fact worth a press: the hour's tracks, or ten of the ones never played
         action: action || null,
         // what this listener usually reaches for at this hour: useful, not decorative

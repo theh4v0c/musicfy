@@ -1357,6 +1357,7 @@ async function renderHome() {
           <h1 class="mast-greet" id="mast-greet">Good ${greetPart()}.</h1>
           <p class="mast-note" id="mast-note"><span class="mast-fact">${ownerPlaylists().length} playlist${ownerPlaylists().length === 1 ? '' : 's'}, ready when you are.</span></p>
         </div>
+        <div class="mast-strip" id="mast-strip" hidden></div>
         <div class="mast-side">
           <button class="flow-key beam" id="flow-btn" aria-label="Start Flow">
             <span class="flow-key-k">${IC.play}</span>
@@ -1428,6 +1429,13 @@ async function renderHome() {
       } else if (fact) {
         note.innerHTML = `<span class="mast-fact">${esc(fact)}</span>`;
       }
+    }
+    // the shelf: the covers of what is actually being played, filled when the greeting lands
+    const strip = document.getElementById('mast-strip');
+    if (strip && Array.isArray(g.covers) && g.covers.length) {
+      strip.innerHTML = g.covers.slice(0, 5).map((a) => `<img src="/api/cover-album/${encodeURIComponent(a)}?s=140&v=${state.artV || 0}" alt="" loading="lazy">`).join('');
+      strip.querySelectorAll('img').forEach((img) => { img.onerror = () => { img.style.visibility = 'hidden'; }; });
+      strip.hidden = false;
     }
     // the greeting already counts this week's additions; the library list may not be
     // loaded yet when the tiles first render
