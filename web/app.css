@@ -1986,3 +1986,10 @@ button.mast-fact:hover b { color: var(--fg); }
   .mast-side, .mast-main:has(.mast-strip:not([hidden])) .mast-side { flex-direction: column; }
   .mast-side > * { max-width: none; flex: 1 1 auto; }
 }
+
+/* the playlist filter belongs to the page on a phone, where the sidebar that holds it is
+   gone; on a desktop it stays in the sidebar so there is one field per width */
+.pl-filter-sm { display: none; }
+@media (max-width: 920px) {
+  .pl-filter-sm { display: block; margin: 0 0 12px; }
+}

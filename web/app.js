@@ -964,10 +964,7 @@ function renderSidebar() {
     </select>`;
   if (head) head.appendChild(tools);
   const filterInput = tools.querySelector('#pl-filter');
-  filterInput.oninput = (e) => {
-    state.plFilter = e.target.value;
-    renderSlibItems();
-  };
+  filterInput.oninput = (e) => setPlFilter(e.target.value);
   tools.querySelector('#pl-sort').onchange = (e) => {
     localStorage.setItem('mf-pl-order', e.target.value);
     renderSlibItems();
@@ -2160,6 +2157,18 @@ const kidPlaylists = () => (state.playlists || []).filter((p) => p.kids);
 const kidsLabel = () => (state.kids && state.kids.name) || tr('Kids');
 const renumber = (list) => list.forEach((p, i) => { p.idx = i + 1; });
 
+// the sidebar and the page both write here, so the two fields can never disagree
+let libRedraw = null;
+function setPlFilter(value) {
+  state.plFilter = value;
+  for (const el of document.querySelectorAll('#pl-filter, #lib-filter')) {
+    if (el.value !== value) el.value = value;
+  }
+  renderSlibItems();
+  // the grid is the thing the filter is for; before this only the sidebar list changed
+  if (state.view === 'library' && libRedraw) libRedraw(libView());
+}
+
 function matchesPlFilter(p) {
   const f = plFilter();
   return !f || String(p.name || '').toLowerCase().includes(f);
@@ -2194,6 +2203,7 @@ async function renderLibrary() {
   const all = ownerPlaylists();
   const dj = all.filter((x) => x.kind !== 'listen').length;
   v.innerHTML = `<h1 class="sr-only">Playlists</h1>
+    <input class="search pl-filter-sm" id="lib-filter" placeholder="${tr('Filter playlists')}" value="${esc(state.plFilter || '')}" autocomplete="off">
     <div class="page-head">
       <div class="page-actions">
         <button class="btn btn-primary" id="lib-newpl">New playlist</button>
@@ -2241,6 +2251,8 @@ async function renderLibrary() {
     g.appendChild(liked);
     for (const p of rows) g.appendChild(pcard(p, p.idx));
   };
+  libRedraw = (view) => drawGrid(view);
+  $('lib-filter').oninput = (e) => setPlFilter(e.target.value);
   drawGrid(libView());
   bindViewSwitch('library', (v) => drawGrid(v));
   bindOrderControls(() => renderLibrary());
@@ -4577,12 +4589,19 @@ async function renderAskAi() {
 
   box.onkeydown = (e) => { if (e.key === 'Enter') run(box.value); };
   v.querySelectorAll('.ask-ex').forEach((b) => b.onclick = () => { box.value = b.textContent; run(box.value); });
-  box.focus();
+  if (wantsTyping()) box.focus();
   renderExternalInto($('ask-discover'));
   // The examples stay generic. They used to be replaced on load with "10 tracks by
   // <artist from this library>", which reads as a bug on a fresh install and as a
   // presumption on someone else's.
 }
+
+/* A desktop search box gets the caret because that is what the view is for. On a phone the
+ * keyboard is a decision the user makes by tapping the field; opening it on a tab switch
+ * covers the results they just asked to see. */
+const wantsTyping = () => {
+  try { return matchMedia('(hover: hover) and (pointer: fine)').matches; } catch { return true; }
+};
 
 async function renderSearch() {
   closeInlinePreview();
@@ -4610,7 +4629,7 @@ async function renderSearch() {
       <div class="ladder-state" id="ladder-state"></div>
     </div><div id="search-sets"></div><div id="qres"></div><div id="search-discover"></div>`;
   renderExternalInto($('search-discover'));
-  const q = $('q'); q.focus();
+  const q = $('q'); if (wantsTyping()) q.focus();
   if (!state.allTracks) state.allTracks = await api('/api/tracks');
   const all = state.allTracks;
   const res = $('qres');
@@ -8251,7 +8270,7 @@ async function renderKids(tab) {
     };
     const input = $('kids-q');
     input.addEventListener('input', () => { state.kidsQ = input.value; paint(); });
-    input.focus();
+    if (wantsTyping()) input.focus();
     paint();
     return;
   }

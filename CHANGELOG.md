@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.46 — 2026-12-01
+
+- **The keyboard no longer opens when you switch tabs.** Search, A&R and the child's search
+  focused their field on render, so on a phone the keyboard covered the results you had just
+  asked for. The field takes the caret only on a device with a fine pointer (a desktop);
+  on a phone the keyboard is opened by tapping the field.
+- **Playlists have a search on a phone.** The filter lived in the sidebar, which is hidden
+  below 920px, so the Playlists page had no way to narrow a list of 59. The page now carries
+  the same filter, and both fields write to one value: typing in either filters the grid and
+  the sidebar together. It also fixes a desktop bug — the sidebar filter narrowed its own
+  list but not the playlist grid.
+
 ## 0.8.45 — 2026-12-01
 
 - **The greeting no longer collapses at middle widths.** The mast was a flex row with two
