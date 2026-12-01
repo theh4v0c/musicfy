@@ -1,0 +1,308 @@
+/* DOM properties: the interface invariants that only a browser can see.
+ *
+ *   node --test bin/props-dom.mjs            (needs Playwright on NODE_PATH)
+ *   MUSICFY_PROPS_DB=tasks/backups/... node --test bin/props-dom.mjs
+ *
+ * A hermetic core on the backup database, an iPhone-shaped viewport, and the measurements
+ * the design sweeps have been doing by hand: where the filter sits, where the view switch
+ * sits, whether the two list rows are the same row, whether the child's targets are big
+ * enough, and whether anything overflows sideways. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { ROOT, stageHome, startCore, stopCore, freePort } from './lib/harness.mjs';
+
+const require = createRequire(import.meta.url);
+let chromium = null;
+try { ({ chromium } = require('playwright')); } catch { /* optional */ }
+
+const dir = path.join(ROOT, 'tasks', 'backups');
+const backup = (() => {
+  try { return fs.readdirSync(dir).filter((x) => /^musicfy\.db\..*\.bak$/.test(x)).sort().pop(); } catch { return null; }
+})();
+const DB = process.env.MUSICFY_PROPS_DB || (backup ? path.join(dir, backup) : null);
+const skip = !chromium ? 'playwright not installed' : (!DB ? 'no database' : false);
+
+let core = null;
+let browser = null;
+let home = null;
+test.before(async () => {
+  if (skip) return;
+  const port = await freePort();
+  ({ home } = stageHome(DB));
+  core = await startCore(home, port);
+  browser = await chromium.launch();
+});
+test.after(async () => {
+  if (browser) await browser.close();
+  if (core) await stopCore(core.child, home);
+});
+
+async function phone(fn) {
+  const ctx = await browser.newContext({ ...require('playwright').devices['iPhone 13'] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${core.base}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1200);
+    return await fn(page);
+  } finally { await ctx.close(); }
+}
+
+const go = (page, label) => page.evaluate((l) => {
+  const el = [...document.querySelectorAll('.bottomnav button, .snav-btn')].find((e) => e.textContent.trim().toLowerCase() === l);
+  if (el) el.click();
+}, label);
+
+test('the filter is the first control on every page that has one', { skip }, async () => {
+  await phone(async (page) => {
+    const seen = [];
+    for (const [tab, id] of [['library', 'songs-q'], ['playlists', 'lib-filter'], ['search', 'q'], ['a&r', 'ai-q']]) {
+      await go(page, tab);
+      await page.waitForTimeout(900);
+      const box = await page.evaluate((id) => {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        const v = document.getElementById('view').getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        return { top: Math.round(r.y - v.y), x: Math.round(r.x - v.x), w: Math.round(r.width), h: Math.round(r.height) };
+      }, id);
+      assert.ok(box, `${tab}: no ${id}`);
+      seen.push({ tab, ...box });
+    }
+    for (const s of seen) {
+      assert.ok(s.top <= 24, `${s.tab}: filter starts at ${s.top}px (expected the top of the page)`);
+      assert.ok(s.h >= 44, `${s.tab}: filter is ${s.h}px tall`);
+      assert.equal(s.w, seen[0].w, `${s.tab}: filter is ${s.w}px wide, ${seen[0].tab} is ${seen[0].w}`);
+    }
+  });
+});
+
+test('the view switch is the last control before the rows, on the right', { skip }, async () => {
+  await phone(async (page) => {
+    const rows = [];
+    for (const tab of ['library', 'playlists']) {
+      await go(page, tab);
+      await page.waitForTimeout(900);
+      const m = await page.evaluate(() => {
+        const sw = document.querySelector('.view-switch');
+        if (!sw) return null;
+        const v = document.getElementById('view').getBoundingClientRect();
+        const r = sw.getBoundingClientRect();
+        const first = document.querySelector('#songs-list .trow, #lib-grid > *');
+        const f = first && first.getBoundingClientRect();
+        return { right: Math.round(v.right - r.right), top: Math.round(r.y - v.y), h: Math.round(r.height), gap: f ? Math.round(f.y - r.bottom) : null };
+      });
+      assert.ok(m, `${tab}: no view switch`);
+      rows.push({ tab, ...m });
+    }
+    assert.ok(Math.abs(rows[0].right - rows[1].right) <= 1, `switch right edge differs: ${JSON.stringify(rows)}`);
+    for (const r of rows) assert.ok(r.right <= 20, `${r.tab}: switch is ${r.right}px from the right edge`);
+  });
+});
+
+test('a playlist row and a track row are the same row', { skip }, async () => {
+  await phone(async (page) => {
+    await go(page, 'playlists');
+    await page.waitForTimeout(900);
+    await page.evaluate(() => document.querySelector('.view-switch[data-scope="library"] .vw[data-v="list"]')?.click());
+    await page.waitForTimeout(600);
+    const pl = await page.evaluate(() => {
+      const r = document.querySelector('.lrow'); if (!r) return null;
+      const art = r.querySelector('.lrow-art, .lrow-artwrap');
+      return { h: Math.round(r.getBoundingClientRect().height), art: Math.round(art.getBoundingClientRect().height), title: parseFloat(getComputedStyle(r.querySelector('.lrow-t b')).fontSize) };
+    });
+    await go(page, 'library');
+    await page.waitForTimeout(900);
+    const tr = await page.evaluate(() => {
+      const r = document.querySelector('.trow'); if (!r) return null;
+      const art = r.querySelector('.tart');
+      return { h: Math.round(r.getBoundingClientRect().height), art: Math.round(art.getBoundingClientRect().height), title: parseFloat(getComputedStyle(r.querySelector('.tt')).fontSize) };
+    });
+    assert.ok(pl && tr, 'expected both row kinds');
+    assert.equal(pl.art, tr.art, 'cover sizes differ');
+    assert.equal(pl.title, tr.title, 'title sizes differ');
+    assert.ok(Math.abs(pl.h - tr.h) <= 2, `row heights differ: playlist ${pl.h}, track ${tr.h}`);
+  });
+});
+
+test('nothing scrolls sideways on a phone', { skip }, async () => {
+  await phone(async (page) => {
+    for (const tab of ['home', 'library', 'search', 'playlists', 'settings']) {
+      await go(page, tab);
+      await page.waitForTimeout(900);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(over <= 1, `${tab}: ${over}px of horizontal overflow`);
+    }
+  });
+});
+
+test('a playlist and the liked list can be filtered too', { skip }, async () => {
+  await phone(async (page) => {
+    const pls = await (await fetch(`${core.base}/api/playlists`)).json();
+    const withTracks = pls.find((p) => Number(p.n_tracks) > 5);
+    assert.ok(withTracks, 'no playlist with tracks to open');
+    await page.evaluate((id) => openPlaylist(id, false), withTracks.id);
+    await page.waitForSelector('#tlist .trow', { timeout: 15000 });
+    const before = await page.evaluate(() => document.querySelectorAll('#tlist .trow').length);
+    const word = await page.evaluate(() => (document.querySelector('#tlist .trow .tt') || {}).textContent || '');
+    const needle = String(word).trim().split(/\s+/)[0];
+    assert.ok(needle, 'the first row has no title to filter by');
+    await page.fill('#pl-detail-filter', needle);
+    await page.waitForTimeout(400);
+    const after = await page.evaluate(() => ({ rows: document.querySelectorAll('#tlist .trow').length, shown: (document.getElementById('pl-shown') || {}).textContent || '', h: Math.round(document.getElementById('pl-detail-filter').getBoundingClientRect().height) }));
+    assert.ok(after.rows >= 1 && after.rows <= before, `filter kept ${after.rows} of ${before}`);
+    assert.match(after.shown.trim(), /^\d+ of \d+$/, `the count reads "${after.shown}"`);
+    assert.ok(after.h >= 44, `the playlist filter is ${after.h}px tall`);
+
+    await go(page, 'library');
+    await page.waitForTimeout(900);
+    await page.evaluate(() => nav('liked'));
+    await page.waitForSelector('#lik-filter', { timeout: 15000 });
+    const liked = await page.evaluate(() => ({
+      h: Math.round(document.getElementById('lik-filter').getBoundingClientRect().height),
+      rows: document.querySelectorAll('#liklist .trow').length,
+    }));
+    assert.ok(liked.h >= 44, `the liked filter is ${liked.h}px tall`);
+    if (liked.rows) {
+      const t = await page.evaluate(() => (document.querySelector('#liklist .trow .tt') || {}).textContent || '');
+      await page.fill('#lik-filter', String(t).trim().split(/\s+/)[0]);
+      await page.waitForTimeout(400);
+      const n = await page.evaluate(() => document.querySelectorAll('#liklist .trow').length);
+      assert.ok(n >= 1, 'filtering liked songs returned nothing for a title that exists');
+    }
+  });
+});
+
+test('a playlist can be added to the queue', { skip }, async () => {
+  await phone(async (page) => {
+    const pls = await (await fetch(`${core.base}/api/playlists`)).json();
+    const pl = pls.find((p) => Number(p.n_tracks) > 3);
+    assert.ok(pl, 'no playlist with tracks');
+    const rows = await (await fetch(`${core.base}/api/playlists/${encodeURIComponent(pl.id)}`)).json();
+    const playable = rows.filter((t) => t.owned || t.rung || t.streamable).length;
+
+    const before = await page.evaluate(() => state.queue.length);
+    const wired = await page.evaluate((id) => {
+      openPlaylistMenu({ id, name: 'props', kind: 'listen' }, 20, 20);
+      const btn = [...document.querySelectorAll('#ctx button')].find((b) => b.dataset.act === 'pl-queue');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    }, pl.id);
+    assert.ok(wired, 'the playlist menu has no Add to queue');
+    // the list is fetched first, so wait for the queue to grow rather than for a fixed time
+    let after = before;
+    for (let i = 0; i < 30 && after === before; i += 1) {
+      await page.waitForTimeout(200);
+      after = await page.evaluate(() => state.queue.length);
+    }
+    assert.equal(after - before, playable, `queued ${after - before} of ${playable} playable rows`);
+    const saved = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('mf-queue')).queue.length; } catch { return -1; } });
+    assert.ok(saved >= after, 'the queue was not persisted');
+  });
+});
+
+test('the filter takes the caret on a desktop, never on a phone', { skip }, async () => {
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await desktop.newPage();
+  try {
+    await page.goto(`${core.base}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1200);
+    for (const [tab, id] of [['library', 'songs-q'], ['playlists', 'lib-filter']]) {
+      await go(page, tab);
+      await page.waitForSelector(`#${id}`, { timeout: 15000 });
+      // the caret is placed once the view has drawn; wait for the state, not for a delay
+      await page.waitForFunction((wanted) => document.activeElement && document.activeElement.id === wanted, id, { timeout: 8000 })
+        .catch(() => {});
+      const active = await page.evaluate(() => document.activeElement && document.activeElement.id);
+      assert.equal(active, id, `${tab}: the caret is not in ${id} (view: ${await page.evaluate(() => document.getElementById('view-title').textContent)})`);
+    }
+  } finally { await desktop.close(); }
+
+  await phone(async (p) => {
+    await go(p, 'library');
+    await p.waitForTimeout(900);
+    const active = await p.evaluate(() => document.activeElement && document.activeElement.id);
+    assert.notEqual(active, 'songs-q', 'a phone opens the keyboard on Library');
+    assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.tagName), 'BODY');
+  });
+});
+
+test('the connect-a-device addresses are 44px copy rows', { skip }, async () => {
+  await phone(async (page) => {
+    await page.evaluate(() => nav('settings'));
+    await page.waitForTimeout(2200);
+    const m = await page.evaluate(() => {
+      const card = document.getElementById('set-device');
+      if (!card || card.hidden) return null;
+      return [...card.querySelectorAll('.addr')].map((el) => ({
+        h: Math.round(el.getBoundingClientRect().height),
+        label: (el.querySelector('.addr-copy') || {}).textContent || '',
+      }));
+    });
+    if (m === null) return; // this core hides the card (a remote request)
+    assert.ok(m.length > 0, 'the card is visible but has no addresses');
+    for (const row of m) {
+      assert.ok(row.h >= 44, `an address row is ${row.h}px tall`);
+      assert.ok(row.label.trim().length > 0, 'an address row has no copy label');
+    }
+  });
+});
+
+test('kids mode never shows the icon rail', { skip }, async () => {
+  // a session that had the sidebar collapsed opened Kids on a 68px rail: two thumbnails and
+  // "53 / songs / · 3 / lists" in a column
+  const ctx = await browser.newContext({ ...require('playwright').devices['iPhone 13'] });
+  await ctx.addInitScript(() => { try { localStorage.setItem('mf-side-collapsed', '1'); } catch {} });
+  await ctx.addCookies([{ name: 'mf_kids', value: '1', url: core.base }]);
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${core.base}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1200);
+    await go(page, 'kids');
+    await page.waitForTimeout(1200);
+    const m = await page.evaluate(() => {
+      const app = document.getElementById('app');
+      const side = document.querySelector('.sidebar');
+      const toggle = document.getElementById('side-collapse');
+      const width = side ? getComputedStyle(side).display === 'none' ? 0 : Math.round(side.getBoundingClientRect().width) : 0;
+      return { kids: document.body.classList.contains('kids'), collapsed: app.classList.contains('side-collapsed'), width, toggle: toggle ? getComputedStyle(toggle).display : null };
+    });
+    assert.ok(m.kids, 'kids mode did not open');
+    assert.equal(m.collapsed, false, 'the sidebar is collapsed in Kids mode');
+    // 0 is the phone layout (no sidebar at all); anything else must be the full rail
+    assert.ok(m.width === 0 || m.width >= 240, `sidebar is ${m.width}px in Kids mode`);
+    assert.equal(m.toggle, 'none', 'the collapse control is visible in Kids mode');
+  } finally { await ctx.close(); }
+});
+
+test('kids mode keeps 44px targets and no adult chrome', { skip }, async () => {
+  const ctx = await browser.newContext({ ...require('playwright').devices['iPhone 13'] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${core.base}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(900);
+    await go(page, 'kids');
+    await page.waitForTimeout(1200);
+    const m = await page.evaluate(() => {
+      const shown = [...document.querySelectorAll('body.kids button, body.kids .bn-btn')]
+        .filter((e) => e.offsetParent !== null && !e.closest('#np, .mini, .ctx, .queue-drawer'));
+      // a small visual control may carry its 44px hit area on ::after; that counts
+      const target = (e) => {
+        const own = e.getBoundingClientRect().height;
+        const after = getComputedStyle(e, '::after');
+        const extra = after.content && after.content !== 'none' ? parseFloat(after.height) || 0 : 0;
+        return Math.max(own, extra);
+      };
+      const small = shown.filter((e) => target(e) < 44).map((e) => (e.id || e.className).toString().slice(0, 30) + ' ' + Math.round(target(e)));
+      const gearEl = document.querySelector('#top-settings');
+      const gear = !!gearEl && gearEl.offsetParent !== null && getComputedStyle(gearEl).visibility !== 'hidden';
+      return { kids: document.body.classList.contains('kids'), small, gear };
+    });
+    assert.ok(m.kids, 'kids mode did not open');
+    assert.deepEqual(m.small, [], `targets under 44px: ${m.small.join(', ')}`);
+    assert.equal(m.gear, false, 'the adult settings gear is visible in kids mode');
+  } finally { await ctx.close(); }
+});
