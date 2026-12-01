@@ -1,6 +1,6 @@
 {
   "name": "musicfy",
-  "version": "0.8.49",
+  "version": "0.8.50",
   "description": "Self-hosted music library, browser player and DJ prep bench",
   "license": "AGPL-3.0-or-later",
   "type": "commonjs",
@@ -47,12 +47,17 @@
     "FLEET.md",
     "desktop/main.js",
     "desktop/preload.js",
-    "desktop/build.mjs"
+    "desktop/build.mjs",
+    "bin/props.mjs",
+    "bin/props-dom.mjs",
+    "bin/bench.mjs",
+    "bin/bench-ui.mjs",
+    "bin/lib/"
   ],
   "scripts": {
     "start": "node core/core.js",
     "serve": "node bin/musicfy.mjs serve",
-    "test": "node --test bin/unit.mjs",
+    "test": "node --test bin/unit.mjs bin/props.mjs",
     "test:api": "node bin/test.mjs",
     "smoke": "sh bin/smoke.sh",
     "design": "node bin/design-check.mjs",
@@ -63,7 +68,11 @@
     "deploy:all": "sh bin/deploy-all.sh",
     "fleet:check": "sh bin/fleet-check.sh",
     "app": "electron .",
-    "app:build": "node desktop/build.mjs"
+    "app:build": "node desktop/build.mjs",
+    "test:props": "node --test bin/props.mjs",
+    "test:dom": "node --test bin/props-dom.mjs",
+    "bench": "node bin/bench.mjs",
+    "bench:ui": "node bin/bench-ui.mjs"
   },
   "devDependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",

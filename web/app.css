@@ -1755,7 +1755,8 @@ body.kids .kids-title-tab { display: inline; }
 .kids-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 18px; margin: 6px 0 26px; }
 .kids-rail { margin: 6px 0 26px; }
 .kids-rail .kids-tile { flex: 0 0 190px; }
-.kids-see { margin-left: auto; border: 0; background: none; color: var(--fg-soft); font-size: 12px; padding: 0; }
+.kids-see { margin-left: auto; border: 0; background: none; color: var(--fg-soft); font-size: 12px; padding: 0 8px;
+  min-height: var(--h-touch); display: inline-flex; align-items: center; }
 .kids-see:hover { color: var(--fg); }
 .kids-tile { position: relative; text-align: left; min-width: 0; }
 .kids-tile-artwrap { position: relative; border-radius: var(--r-md); overflow: hidden; background: var(--bg-elev2); }

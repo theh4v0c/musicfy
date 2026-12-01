@@ -5421,6 +5421,48 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { tracks, owned_bytes: owned, listens });
     }
 
+    // library search, answered by the index instead of shipping the whole library to the
+    // phone so it can scan it: the old path cost 1 MB before the first result.
+    if (u.pathname === '/api/search') {
+      const raw = String(u.searchParams.get('q') || '').trim();
+      const limit = Math.max(1, Math.min(100, Number(u.searchParams.get('limit') || 60) || 60));
+      if (!raw) return json(res, 200, { tracks: [], q: '' });
+      // FTS5 query syntax is its own language: a stray quote or hyphen is a syntax error,
+      // and every term becomes a prefix so "arch" finds "Archangel" while typing
+      const terms = raw.toLowerCase().split(/\s+/).map((t) => t.replace(/[^\p{L}\p{N}]+/gu, '')).filter(Boolean).slice(0, 6);
+      if (!terms.length) return json(res, 200, { tracks: [], q: raw });
+      const match = terms.map((t) => `"${t}"*`).join(' ');
+      let rows;
+      try {
+        rows = db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.year, t.genre, t.genre_family,
+            t.duration, t.bpm, t.key, t.key_scale, t.loudness, t.has_art, t.format, t.track_no,
+            t.added_at, t.updated_at, t.meta_locked,
+            (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable,
+            f.bitrate, r.rung, r.quality
+          FROM tracks_fts x
+          JOIN tracks t ON t.id = x.rowid
+          LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
+          LEFT JOIN resolutions r ON r.track_id=t.id
+          WHERE tracks_fts MATCH ?
+          ORDER BY rank LIMIT ?`).all(match, limit);
+      } catch {
+        // the index is missing or out of step: a LIKE over the same columns still answers,
+        // it is only slower
+        const like = `%${raw.toLowerCase().replace(/[%_]/g, '')}%`;
+        rows = db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.year, t.genre, t.genre_family,
+            t.duration, t.bpm, t.key, t.key_scale, t.loudness, t.has_art, t.format, t.track_no,
+            t.added_at, t.updated_at, t.meta_locked,
+            (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable,
+            f.bitrate, r.rung, r.quality
+          FROM tracks t
+          LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
+          LEFT JOIN resolutions r ON r.track_id=t.id
+          WHERE lower(t.title) LIKE ? OR lower(t.artist) LIKE ? OR lower(t.album) LIKE ?
+          ORDER BY t.title LIMIT ?`).all(like, like, like, limit);
+      }
+      return json(res, 200, { tracks: rows, q: raw, limit });
+    }
+
     if (u.pathname === '/api/tracks') {
       // explicit columns: t.* dragged beat_grid, key_confidence, dup_key and uid along with
       // it, and the client reads none of them. This is the payload every phone loads.

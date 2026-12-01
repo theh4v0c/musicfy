@@ -4683,8 +4683,10 @@ async function renderSearch() {
     </div><div id="search-sets"></div><div id="qres"></div><div id="search-discover"></div>`;
   renderExternalInto($('search-discover'));
   const q = $('q'); if (wantsTyping()) q.focus();
-  if (!state.allTracks) state.allTracks = await api('/api/tracks');
-  const all = state.allTracks;
+  // Search asks the index instead of downloading the whole library to scan it: the old
+  // path waited for ~1 MB before the first result. If Library already loaded the rows in
+  // this session, the local scan still wins and is used as before.
+  const all = state.allTracks || null;
   const res = $('qres');
   let mode = 'all';
   let searchLib = state.searchLib !== false;
@@ -4783,16 +4785,20 @@ async function renderSearch() {
     hits.forEach((p) => grid.appendChild(pcard(p)));
     setsEl.appendChild(grid);
   };
+  // typing fires a query per pause; a slow answer must never overwrite a newer one
+  let drawSeq = 0;
   const draw = async () => {
+    const seq = ++drawSeq;
     closeInlinePreview();
     if (statusEl && q.value.trim()) setSearchStatus('Searching', 'thinking');
     mode = searchLib && searchWeb ? 'all' : searchLib ? 'library' : 'ladder';
     const s = q.value.trim().toLowerCase();
     paintSets(s);
-    if (state.genreFilter) { renderGenreView(res, all, 60); return; }
+    if (state.genreFilter && all) { renderGenreView(res, all, 60); return; }
     res.innerHTML = '';
     if (!s) {
-      res.innerHTML = `<div class="sec-title" style="margin-top:0">Browse all <small>${Number(all.length).toLocaleString(LOC())} TRACKS</small></div>`;
+      const n = all ? Number(all.length).toLocaleString(LOC()) : '';
+      res.innerHTML = `<div class="sec-title" style="margin-top:0">Browse all${n ? ` <small>${n} TRACKS</small>` : ''}</div>`;
       const g = document.createElement('div'); g.className = 'pgrid';
       for (const p of state.playlists) g.appendChild(pcard(p));
       res.appendChild(g); return;
@@ -4804,7 +4810,7 @@ async function renderSearch() {
     const rawWords = fold(s).split(/\s+/).filter(Boolean);
     const words = rawWords.filter((w) => w.length > 2);
     const needHits = words.length >= 2 ? 2 : 1;
-    const scored = all.map(t => {
+    const scored = all ? all.map(t => {
       const tt = fold(t.title);
       const aa = fold(t.artist);
       const al = fold(t.album);
@@ -4821,7 +4827,8 @@ async function renderSearch() {
       }
       if (words.length && hits === words.length) score += 30;   // every word accounted for
       return { t, score, hits };
-    }).filter(x => x.score > 0 && x.hits >= needHits).sort((a, b) => b.score - a.score);
+    }).filter(x => x.score > 0 && x.hits >= needHits).sort((a, b) => b.score - a.score)
+      : await api(`/api/search?q=${encodeURIComponent(s)}&limit=60`).then((r) => (r.tracks || []).map((t, i) => ({ t, score: 100 - i, hits: 1 }))).catch(() => []);
     const inLibrary = scored.length > 0;
     if (inLibrary) {
       const top = scored[0].t; registerRow(top);
@@ -4838,7 +4845,7 @@ async function renderSearch() {
       res.appendChild(topEl);
       const artists = {};
       const sf = fold(s);
-      all.forEach(t => { const a = fold(t.artist).trim(); if (a && (a.includes(sf) || sf.includes(a))) artists[t.artist] = (artists[t.artist] || 0) + 1; });
+      (all || []).forEach(t => { const a = fold(t.artist).trim(); if (a && (a.includes(sf) || sf.includes(a))) artists[t.artist] = (artists[t.artist] || 0) + 1; });
       const topArtist = Object.entries(artists).sort((x, y) => y[1] - x[1])[0];
       if (topArtist && topArtist[1] > 0) {
         const aEl = document.createElement('div');
@@ -4857,7 +4864,14 @@ async function renderSearch() {
       list.forEach((t, i) => { registerRow(t); box.appendChild(trow(t, i, list)); });
       res.appendChild(box);
     }
-    if (mode === 'all' && (!inLibrary || scored[0].score < 100)) await drawLadder(s, inLibrary);
+    if (seq !== drawSeq) return;
+    // the external ladder is the slow half: it must not hold the local answer, and an
+    // answer that arrived late must not paint over a newer query
+    if (mode === 'all' && (!inLibrary || scored[0].score < 100 || scored.length < 3)) {
+      const shown = seq;
+      drawLadder(s, inLibrary).then(() => { if (shown === drawSeq) setSearchStatus(''); }).catch(() => {});
+      return;
+    }
     setSearchStatus('');
   };
 
@@ -5232,7 +5246,9 @@ async function renderSearch() {
     if (assistantish.test(value)) { setSearchStatus('Press Enter to search', 'idle'); return; }
     $('view').classList.remove('asking');
     setSearchStatus('Searching', 'thinking');
-    deb = setTimeout(draw, 350);
+    // 350ms was there to protect an external call that is no longer on this path; the local
+    // query is indexed and cheap, so the pause only needs to cover a keypress
+    deb = setTimeout(draw, 90);
   };
   q.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
   draw();

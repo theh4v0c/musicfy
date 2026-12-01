@@ -687,6 +687,8 @@ Rekordbox and Traktor both open `.mp3`, `.m4a` (AAC), `.wav`, `.aiff` and `.flac
 
 Web: `GET/POST /login` (shared-secret login page, when `MUSICFY_TOKEN` is set).
 
+Search: `GET /api/search?q=&limit=` answers from the FTS index (`title`, `artist`, `album`, prefix per term) and returns the same row shape as `/api/tracks`; it is what the Search page calls instead of downloading the library to scan it. A term with no letters or digits returns an empty list rather than an FTS syntax error.
+
 Library: `GET/POST /api/playlists`, `GET/PATCH/DELETE /api/playlists/:id`, `POST /api/playlists/:id/tracks`, `DELETE /api/playlists/:id/tracks/:trackId`, `GET /api/playlists/:id/export.m3u`, `GET /api/playlists/:id/zip`, `POST /api/playlists/:id/download`, `GET/POST/DELETE /api/tracks`, `POST /api/tracks/:id/download`, `GET /api/tracks/:id/file`, `GET /api/tracks/:id/path` (where the audio lives, for the desktop app's Show in Finder), `POST /api/tracks/:id/cover`, `GET /api/cover/:id`, `GET /api/group/:type/:name`. `GET /api/library/folders` lists the places a scan may read: the download folder, the configured roots and one level under each, for a browser; a remote caller gets the roots only. `POST /api/library/scan` walks one of them in place.
 
 Discovery: `GET /api/search/ladder?q=`, `GET /api/ladder/stream/{youtube,soundcloud,generic}`, `GET /api/prewarm/:id`, `POST /api/ladder/download`, `GET /api/jobs/:id`, `GET /api/downloads`, `POST /api/downloads/:id/retry`, `POST /api/downloads/:id/cancel`, `POST /api/downloads/retry-failed`, `POST /api/downloads/cancel-all`, `POST /api/downloads/clear-failed`, `GET /api/health/rungs`.

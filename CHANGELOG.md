@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.8.50 — 2026-12-01
+
+**Search stopped paying for the library it was not using, and every fixed bug became a test.**
+
+- **`GET /api/search?q=`** answers from the FTS index (prefix per term, same row shape as
+  `/api/tracks`). The Search page calls it instead of downloading ~1 MB of library to scan
+  in JavaScript: click Search → first result **812 ms → 104 ms** (measured in-page, 390px),
+  and the payload for that page went from **999 KB to ~3 KB**. If Library already loaded the
+  rows in the session, the in-memory scan is still used, so nothing got slower.
+- The 350ms typing pause existed to protect an external call that is no longer on this path;
+  it is 90ms now, and a late answer can never paint over a newer query.
+- **`bin/props.mjs` — 14 property tests** over a copy of a real database (schema invariants
+  with no server) and a hermetic core on a random port (behaviour through the same HTTP API
+  the UI uses). They encode the bugs this app has already paid for: `track_stats` must equal
+  a recomputation, `dup_key`/`uid` must be unique, a playlist id must never parse as a
+  number, filters must fail closed, recommendations must not cross into children's music,
+  discover rails must keep their contract, like is idempotent, deleting a track takes its
+  stats and playlist rows with it, and no endpoint may hang or 500 on garbage.
+- **`bin/props-dom.mjs` — 5 DOM properties** in a phone viewport: the filter is the first
+  control and the same size on every page, the view switch is the last control on the right,
+  a playlist row and a track row are the same row, nothing scrolls sideways, and Kids mode
+  keeps 44px targets with no adult chrome. **It found a real one:** "See all" in the child's
+  section headers was a 15px tap target — it is 44px now.
+- **`bin/bench.mjs` / `bin/bench-ui.mjs`** — the numbers above are reproducible: server
+  paths (boot, `/api/tracks`, greeting, discover, recommend) and the browser paths a person
+  actually waits for.
+- One counterexample found and left visible: track 1932 is a 131 KB MP3 that `ffprobe`
+  cannot open, still marked as owned audio. The rule is "bad file, keep the track row", so
+  the file row is the thing to drop — that is a decision for the owner, and the property
+  fails if another one appears.
+
 ## 0.8.49 — 2026-12-01
 
 A consistency sweep across the list pages. Every item below was measured on a phone (390px)
