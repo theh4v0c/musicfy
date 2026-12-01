@@ -19,6 +19,11 @@ Performance P0, measured on the live library and on a seeded 100k database.
 - **Indexes** on `has_art`, `genre_family`, `bpm`.
 - **The mast does not wait for the weather.** `/api/greeting` was 1.3 s because it awaited
   `open-meteo`; it now serves the cached line (or none) and refreshes in the background.
+- **`/api/greeting` 1.34 s → 0.05–0.12 s.** Beyond the weather await, `localHour()` built a new
+  `Intl.DateTimeFormat` for every listen, twice per request. One formatter now.
+- **Two invariants the rewrite exposed were repaired**: a swallowed failure in the cover
+  UPDATE could re-select the same row for ever (it now stops and logs), and a duplicate merge
+  cascaded away the child's `kids_listens` rows instead of moving them to the kept track.
 - `bin/perf.mjs` seeds 100k tracks and measures the queries: warm batch 22.9 ms, keyset page
   8.2 ms, dupkey scan 61 ms. The old warm query does not finish at 100k, which is why it is
   skipped there.

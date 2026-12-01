@@ -246,6 +246,9 @@ function backfillDupKeys() {
       db.prepare('UPDATE OR IGNORE likes SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
       db.prepare('DELETE FROM likes WHERE track_id=?').run(dupe.id);
       db.prepare('UPDATE listens SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
+      // kids_listens is a separate table with ON DELETE CASCADE: without this the merge
+      // silently deletes the child's plays for the duplicate row
+      try { db.prepare('UPDATE kids_listens SET track_id=? WHERE track_id=?').run(keep.id, dupe.id); } catch {}
       db.prepare('UPDATE OR IGNORE resolutions SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
       db.prepare('DELETE FROM resolutions WHERE track_id=?').run(dupe.id);
       db.prepare('DELETE FROM tracks WHERE id=?').run(dupe.id);
@@ -1540,7 +1543,10 @@ async function warmCovers() {
         // a missing file is a decision, not a failure to retry: mark it and move on
         if (r.path && fs.existsSync(r.path)) ok = (await extractCover(r.tid, r.path)) ? 1 : 0;
       } catch { ok = 0; }
-      try { db.prepare('UPDATE tracks SET has_art=?, cover_checked_at=? WHERE id=?').run(ok, now(), r.tid); } catch {}
+      // if this update fails the row stays unchecked and the next batch picks it again:
+      // stop rather than spin, and say so
+      try { db.prepare('UPDATE tracks SET has_art=?, cover_checked_at=? WHERE id=?').run(ok, now(), r.tid); }
+      catch (e) { log('error', `cover: could not mark track ${r.tid}: ${e.message}`); return; }
       done += 1;
     }
     if (done % 500 === 0) log('cover', `warmed ${done}`);
@@ -4009,10 +4015,14 @@ const server = http.createServer(async (req, res) => {
         WHERE l.played_at >= ? ${child} GROUP BY l.track_id ORDER BY n DESC LIMIT 1`).get(nowTs - 7 * 86400);
       // SQLite's 'localtime' is the server's timezone. A UTC VPS and a Sao Paulo listener
       // disagreed by three hours, so compute the listener's hour in JS from settings.timezone.
+      // One formatter, not one per listen: the greeting walks every play of the last 120
+      // days twice, and constructing Intl.DateTimeFormat each time was 0.75s of the request.
+      const hourFmt = (() => {
+        try { return new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: tz }); } catch { return null; }
+      })();
       const localHour = (ts) => {
-        try {
-          return Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: tz }).format(new Date(Number(ts) * 1000))) % 24;
-        } catch { return new Date(Number(ts) * 1000).getHours(); }
+        if (!hourFmt) return new Date(Number(ts) * 1000).getHours();
+        try { return Number(hourFmt.format(new Date(Number(ts) * 1000))) % 24; } catch { return new Date(Number(ts) * 1000).getHours(); }
       };
       const hourCounts = new Map();
       const hourRows = db.prepare(`SELECT l.played_at ts, t.genre_family f FROM listens l JOIN tracks t ON t.id=l.track_id
