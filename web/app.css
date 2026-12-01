@@ -1983,5 +1983,6 @@ button.mast-fact:hover b { color: var(--fg); }
 /* stacked on a phone, each action is the width of the card again. This has to follow the
    rule above, so it lives here rather than with the other phone rules. */
 @media (max-width: 920px) {
+  .mast-side, .mast-main:has(.mast-strip:not([hidden])) .mast-side { flex-direction: column; }
   .mast-side > * { max-width: none; flex: 1 1 auto; }
 }
