@@ -287,6 +287,8 @@ main.main { grid-area: main; display: flex; flex-direction: column; overflow: hi
   .mtile-n { font-size: 17px; }
   .mtile-s { display: none; }
   .mast-side { flex-direction: column; align-items: stretch; }
+  /* stacked on a phone: each action is the width of the card, not a 360 cap */
+  .mast-side > * { max-width: none; flex: 1 1 auto; }
   .mast-side .mast-resume { max-width: none; width: 100%; }
 }
 /* a 640px-tall phone has no room for a greeting card and a first record: tighten the
@@ -1969,8 +1971,17 @@ button.mast-fact:hover b { color: var(--fg); }
   .mast-main:has(.mast-strip:not([hidden])) .mast-side { grid-column: 3; }
   .mast-strip { grid-column: 2; grid-row: 1; align-self: center; display: flex; align-items: center; gap: 8px; }
 }
-/* below the wide breakpoint the buttons take the line under the greeting */
-@media (max-width: 1281px) {
+/* 1120 is where a 292 button stops fitting beside a 430 greeting: below it the actions take
+   the line under the copy instead of squeezing the words */
+@media (max-width: 1120px) {
   .mast-main, .mast-main:has(.mast-strip:not([hidden])) { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
-  .mast-side, .mast-main:has(.mast-strip:not([hidden])) .mast-side { width: auto; grid-column: 1; }
+  .mast-side, .mast-main:has(.mast-strip:not([hidden])) .mast-side { width: auto; grid-column: 1; flex-direction: row; }
+  /* under the greeting the actions sit side by side at a button's width, not as one
+     full-width bar */
+  .mast-side > * { width: auto; flex: 1 1 0; min-width: 0; max-width: 360px; }
+}
+/* stacked on a phone, each action is the width of the card again. This has to follow the
+   rule above, so it lives here rather than with the other phone rules. */
+@media (max-width: 920px) {
+  .mast-side > * { max-width: none; flex: 1 1 auto; }
 }

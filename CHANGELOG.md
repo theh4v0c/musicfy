@@ -6,7 +6,8 @@
   fixed neighbours (the cover shelf and the Flow button), so the copy was squeezed to the
   width of one word at ~1100–1300px — the greeting stacked as "Late / one, / Røg3r" with the
   fact in five lines. It is a grid now: the greeting takes the width the type leaves, and
-  below the wide breakpoint the buttons move under it as a full-width row. Measured at 1512,
+  below 1120 — where a 292 button no longer leaves the greeting 430 — they move under it as a
+  row of buttons. Measured at 1512,
   1440, 1360, 1300, 1281, 1120, 940, 768 and 390px: one line for the greeting, no clipped
   text, no horizontal overflow.
 - **The shelf asks the card, not the window.** It shows when the mast has 1020px inside
@@ -14,8 +15,9 @@
   narrow. Hidden below that.
 - **The child's name is accent-coloured in Kids mode**, as it is on Home and in the
   onboarding preview; it was the one greeting that set the name in plain white.
-- The 1120px and 1360px breakpoints are gone: the layout uses the wide breakpoint (1281) and
-  a container query, so there is one rule per state instead of three overlapping ones.
+- The 1360px breakpoint is gone and the old 1120px one has a reason again: above it a 292
+  button fits beside a 430 greeting; below it the actions move under the copy. With the
+  container query on the shelf that is one rule per state instead of three overlapping ones.
 
 ## 0.8.44 — 2026-12-01
 

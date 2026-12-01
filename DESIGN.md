@@ -408,9 +408,11 @@ its label, not a full-width input.
 - On-deck picks sit below the first content rail, so music starts in the top third; the
   old library counters were removed.
 - Bottom bar 60px + safe-area; the mini player floats at 64px from the bottom.
-- Breakpoints, and only these three: **920** (shell switches to phone/tablet), **760**
-  (dense phone rules), **1281** (wide table columns). A new breakpoint is a design
-  change, not a styling detail.
+- Breakpoints, and only these four: **920** (shell switches to phone/tablet), **760**
+  (dense phone rules), **1120** (mast actions move under the greeting: a 292 button no
+  longer leaves the greeting 430), **1281** (wide table columns). The mast shelf is a
+  container query on the card, not a breakpoint. A new breakpoint is a design change,
+  not a styling detail.
 
 ## 8. Spacing
 
