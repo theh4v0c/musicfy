@@ -216,7 +216,21 @@ function dupKeyOf(artist, title) {
     .trim();
   return `${norm(artist)}|${norm(title)}`;
 }
+function rebuildStats(database, ids) {
+  const one = database.prepare(`INSERT INTO track_stats (track_id, plays, last_play, owned, liked, npl)
+    VALUES (?,
+      (SELECT COUNT(*) FROM listens l WHERE l.track_id=?),
+      (SELECT MAX(l.played_at) FROM listens l WHERE l.track_id=?),
+      (SELECT COUNT(*) FROM files f WHERE f.track_id=? AND f.tier='owned'),
+      (SELECT COUNT(*) FROM likes k WHERE k.track_id=?),
+      (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.track_id=?))
+    ON CONFLICT(track_id) DO UPDATE SET plays=excluded.plays, last_play=excluded.last_play,
+      owned=excluded.owned, liked=excluded.liked, npl=excluded.npl`);
+  for (const id of ids) { try { one.run(id, id, id, id, id, id); } catch {} }
+}
+
 function backfillDupKeys() {
+  const touched = [];
   const rows = db.prepare('SELECT id, title, artist, dup_key FROM tracks').all();
   const upd = db.prepare('UPDATE tracks SET dup_key=? WHERE id=?');
   for (const r of rows) {
@@ -238,6 +252,7 @@ function backfillDupKeys() {
       FROM tracks t WHERE t.dup_key=? ORDER BY np DESC, nf DESC, t.id ASC`).all(g.k);
     const keep = rows2[0];
     if (!keep) continue;
+    touched.push(keep.id);
     for (const dupe of rows2.slice(1)) {
       db.prepare('UPDATE OR IGNORE playlist_tracks SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
       db.prepare('DELETE FROM playlist_tracks WHERE track_id=?').run(dupe.id);
@@ -255,6 +270,9 @@ function backfillDupKeys() {
     }
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_tracks_dup ON tracks(dup_key)');
+  // the merge above moves listens/likes/files/playlist rows between tracks; triggers see the
+  // old ids, so recompute the survivors from scratch
+  if (typeof rebuildStats === 'function' && touched.length) rebuildStats(db, touched);
 }
 // backfillDupKeys() runs after the server is healthy: it scans every row, and the boot path
 // is not the place for a full pass.
@@ -1269,7 +1287,7 @@ const LADDER_TTL = Number(process.env.MUSICFY_LADDER_TTL || 5 * 60 * 1000);
 const ladderCache = new Map();
 
 // 4. schema version, so column changes stop being invisible
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 function currentVersion() {
   try {
     const row = db.prepare('SELECT value FROM meta WHERE key=?').get('schema_version');
@@ -1399,6 +1417,58 @@ function migrate() {
       db.exec('CREATE INDEX IF NOT EXISTS ix_tracks_has_art ON tracks(has_art)');
       db.exec('CREATE INDEX IF NOT EXISTS ix_tracks_family ON tracks(genre_family)');
       db.exec('CREATE INDEX IF NOT EXISTS ix_tracks_bpm ON tracks(bpm)');
+    }],
+    [11, () => {
+      // Denormalised counts, because three read paths asked the same questions per row:
+      // recommend, mood and discover each ran COUNT(*) over listens/likes/files/playlists
+      // for every track in the library. 100k rows x 4 correlated subqueries is the whole
+      // performance problem in one sentence.
+      db.exec(`CREATE TABLE IF NOT EXISTS track_stats (
+        track_id INTEGER PRIMARY KEY,
+        plays INTEGER NOT NULL DEFAULT 0,
+        last_play INTEGER,
+        owned INTEGER NOT NULL DEFAULT 0,
+        liked INTEGER NOT NULL DEFAULT 0,
+        npl INTEGER NOT NULL DEFAULT 0)`);
+      db.exec('CREATE INDEX IF NOT EXISTS ix_stats_plays ON track_stats(plays)');
+      db.exec('CREATE INDEX IF NOT EXISTS ix_stats_last ON track_stats(last_play)');
+      db.exec(`INSERT OR REPLACE INTO track_stats (track_id, plays, last_play, owned, liked, npl)
+        SELECT t.id,
+          (SELECT COUNT(*) FROM listens l WHERE l.track_id=t.id),
+          (SELECT MAX(l.played_at) FROM listens l WHERE l.track_id=t.id),
+          (SELECT COUNT(*) FROM files f WHERE f.track_id=t.id AND f.tier='owned'),
+          (SELECT COUNT(*) FROM likes k WHERE k.track_id=t.id),
+          (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.track_id=t.id)
+        FROM tracks t`);
+      // Triggers, not write sites: a bulk import and a future endpoint both go through SQL,
+      // and a missed call site would drift silently. A stats row is the count, by construction.
+      db.exec(`
+        CREATE TRIGGER IF NOT EXISTS ts_track_ai AFTER INSERT ON tracks BEGIN
+          INSERT OR IGNORE INTO track_stats(track_id) VALUES (new.id); END;
+        CREATE TRIGGER IF NOT EXISTS ts_track_ad AFTER DELETE ON tracks BEGIN
+          DELETE FROM track_stats WHERE track_id=old.id; END;
+        CREATE TRIGGER IF NOT EXISTS ts_listen_ai AFTER INSERT ON listens BEGIN
+          UPDATE track_stats SET plays=plays+1,
+            last_play=CASE WHEN last_play IS NULL OR new.played_at > last_play THEN new.played_at ELSE last_play END
+          WHERE track_id=new.track_id; END;
+        CREATE TRIGGER IF NOT EXISTS ts_listen_ad AFTER DELETE ON listens BEGIN
+          UPDATE track_stats SET plays=MAX(0, plays-1) WHERE track_id=old.track_id; END;
+        CREATE TRIGGER IF NOT EXISTS ts_like_ai AFTER INSERT ON likes BEGIN
+          UPDATE track_stats SET liked=liked+1 WHERE track_id=new.track_id; END;
+        CREATE TRIGGER IF NOT EXISTS ts_like_ad AFTER DELETE ON likes BEGIN
+          UPDATE track_stats SET liked=MAX(0, liked-1) WHERE track_id=old.track_id; END;
+        CREATE TRIGGER IF NOT EXISTS ts_file_ai AFTER INSERT ON files BEGIN
+          UPDATE track_stats SET owned=owned + (CASE WHEN new.tier='owned' THEN 1 ELSE 0 END) WHERE track_id=new.track_id; END;
+        CREATE TRIGGER IF NOT EXISTS ts_file_ad AFTER DELETE ON files BEGIN
+          UPDATE track_stats SET owned=MAX(0, owned - (CASE WHEN old.tier='owned' THEN 1 ELSE 0 END)) WHERE track_id=old.track_id; END;
+        CREATE TRIGGER IF NOT EXISTS ts_file_au AFTER UPDATE OF tier ON files BEGIN
+          UPDATE track_stats SET owned=MAX(0, owned - (CASE WHEN old.tier='owned' THEN 1 ELSE 0 END)
+            + (CASE WHEN new.tier='owned' THEN 1 ELSE 0 END)) WHERE track_id=new.track_id; END;
+        CREATE TRIGGER IF NOT EXISTS ts_pt_ai AFTER INSERT ON playlist_tracks BEGIN
+          UPDATE track_stats SET npl=npl+1 WHERE track_id=new.track_id; END;
+        CREATE TRIGGER IF NOT EXISTS ts_pt_ad AFTER DELETE ON playlist_tracks BEGIN
+          UPDATE track_stats SET npl=MAX(0, npl-1) WHERE track_id=old.track_id; END;
+      `);
     }],
   ];
   for (const [version, run] of steps) {
@@ -5472,9 +5542,10 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (u.pathname === '/api/discover') {
-      const owned = `EXISTS (SELECT 1 FROM files f WHERE f.track_id=t.id AND f.tier='owned')`;
+      const owned = `s.owned > 0`;
       const sel = `SELECT t.*, 1 AS owned, f.bitrate, r.rung, r.quality
         FROM tracks t
+        JOIN track_stats s ON s.track_id=t.id
         LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
         LEFT JOIN resolutions r ON r.track_id=t.id`;
       // "fresh" is when the audio arrived, not when the catalogue row was created. A
@@ -5491,11 +5562,11 @@ const server = http.createServer(async (req, res) => {
         AND t.artist IN (SELECT t2.artist FROM listens l JOIN tracks t2 ON t2.id=l.track_id
                          WHERE t2.artist IS NOT NULL AND t2.artist != ''
                            ${tasteIncludeChildren() ? '' : "AND COALESCE(t2.genre_family,'') != 'children'"} GROUP BY t2.artist)
-        AND NOT EXISTS (SELECT 1 FROM listens l WHERE l.track_id=t.id)
-        ORDER BY (SELECT COUNT(*) FROM listens l WHERE l.track_id=t.id) ASC, ${freshAt} DESC, t.id DESC LIMIT 40`).all();
+        AND COALESCE(s.plays,0) = 0
+        ORDER BY s.plays ASC, ${freshAt} DESC, t.id DESC LIMIT 40`).all();
       // owned but in no playlist: the part of the library you have not filed anywhere
       const unplaylisted = db.prepare(`${sel} WHERE ${owned}
-        AND t.id NOT IN (SELECT track_id FROM playlist_tracks)
+        AND COALESCE(s.npl,0) = 0
         ORDER BY ${freshAt} DESC, t.id DESC LIMIT 40`).all();
       return json(res, 200, { recent, deeper, unplaylisted });
     }

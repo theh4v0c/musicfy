@@ -132,13 +132,11 @@ function select(db, query, count) {
   ctx.genre = parsed.genre || null;
   ctx.family = parsed.family || null;
 
+  // counts from track_stats: four correlated subqueries per row is a full library scan
   let rows = db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.bpm, t.key, t.key_scale, t.energy,
       t.genre, t.genre_family,
-      (SELECT COUNT(*) FROM files f WHERE f.track_id=t.id AND f.tier='owned') owned,
-      (SELECT COUNT(*) FROM listens l WHERE l.track_id=t.id) plays,
-      (SELECT COUNT(*) FROM likes lk WHERE lk.track_id=t.id) liked,
-      (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.track_id=t.id) npl
-    FROM tracks t`).all();
+      COALESCE(s.owned,0) owned, COALESCE(s.plays,0) plays, COALESCE(s.liked,0) liked, COALESCE(s.npl,0) npl
+    FROM tracks t LEFT JOIN track_stats s ON s.track_id=t.id`).all();
 
   let avoid = [];
   try {

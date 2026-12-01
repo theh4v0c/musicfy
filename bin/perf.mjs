@@ -18,12 +18,13 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-perf-'));
 const file = path.join(dir, 'perf.db');
 const db = new DatabaseSync(file);
 
-const time = (fn) => { const a = process.hrtime.bigint(); const r = fn(); return { ms: Number(process.hrtime.bigint() - a) / 1e6, r }; };
+const time = (fn) => { const a = process.hrtime.bigint(); try { const r = fn(); return { ms: Number(process.hrtime.bigint() - a) / 1e6, r }; } catch (e) { console.log('  query threw:', e.message); throw e; } };
 const fail = [];
 
 db.exec(`
   CREATE TABLE tracks (id INTEGER PRIMARY KEY, title TEXT, artist TEXT, album TEXT, genre TEXT,
-    genre_family TEXT, bpm REAL, duration REAL, added_at INTEGER, has_art INTEGER, cover_checked_at INTEGER, dup_key TEXT);
+    genre_family TEXT, bpm REAL, key TEXT, key_scale TEXT, duration REAL, added_at INTEGER,
+    has_art INTEGER, cover_checked_at INTEGER, dup_key TEXT);
   CREATE TABLE files (id INTEGER PRIMARY KEY, track_id INTEGER, tier TEXT, path TEXT, added_at INTEGER);
   CREATE TABLE listens (id INTEGER PRIMARY KEY, track_id INTEGER, played_at INTEGER);
 `);
@@ -65,7 +66,29 @@ console.log(`warm, new (batch 100)    ${newWarm.ms.toFixed(1)} ms  ${rows(newWar
 console.log(`dupkey full scan         ${backfill.ms.toFixed(0)} ms  ${rows(backfill)} rows`);
 console.log(`page (60, keyset)        ${page.ms.toFixed(1)} ms  ${rows(page)} rows`);
 
+/* recommend: track_stats in place, on 100k tracks and 40k plays */
+db.exec(`CREATE TABLE IF NOT EXISTS track_stats (track_id INTEGER PRIMARY KEY, plays INTEGER NOT NULL DEFAULT 0,
+  last_play INTEGER, owned INTEGER NOT NULL DEFAULT 0, liked INTEGER NOT NULL DEFAULT 0, npl INTEGER NOT NULL DEFAULT 0)`);
+db.exec(`CREATE TABLE IF NOT EXISTS likes (id INTEGER PRIMARY KEY, track_id INTEGER, created_at INTEGER)`);
+db.exec(`CREATE TABLE IF NOT EXISTS playlist_tracks (playlist_id TEXT, track_id INTEGER, position INTEGER, added_at INTEGER)`);
+db.exec(`CREATE TABLE IF NOT EXISTS play_edges (a TEXT, b TEXT, w REAL)`);
+db.exec('BEGIN');
+const ins = db.prepare('INSERT INTO listens (track_id, played_at) VALUES (?,?)');
+for (let i = 0; i < 40000; i += 1) ins.run((i % 3000) + 1, e - (i % 300) * 3600);
+db.exec('COMMIT');
+db.exec(`INSERT OR REPLACE INTO track_stats (track_id, plays, last_play, owned, liked, npl)
+  SELECT t.id, (SELECT COUNT(*) FROM listens l WHERE l.track_id=t.id),
+    (SELECT MAX(l.played_at) FROM listens l WHERE l.track_id=t.id),
+    (SELECT COUNT(*) FROM files f WHERE f.track_id=t.id AND f.tier='owned'),
+    (SELECT COUNT(*) FROM likes k WHERE k.track_id=t.id),
+    (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.track_id=t.id) FROM tracks t`);
+const recommend = await import('../core/recommend.js');
+const rec = time(() => recommend.build(db, { days: 30, limit: 40, seed: 1 }));
+console.log(`recommend (100k, stats)  ${rec.ms.toFixed(1)} ms  ${rec.r && rec.r.picks ? rec.r.picks.length : 0} picks`);
+if (rec.r && rec.r.timing) console.log('  phases:', JSON.stringify(rec.r.timing));
+
 if (newWarm.ms > 50) fail.push(`warm batch took ${newWarm.ms.toFixed(0)}ms (budget 50)`);
+if (rec.ms > 30) fail.push(`recommend took ${rec.ms.toFixed(0)}ms (budget 30)`);
 if (page.ms > 50) fail.push(`page took ${page.ms.toFixed(0)}ms (budget 50)`);
 if (backfill.ms > 400) fail.push(`dupkey scan took ${backfill.ms.toFixed(0)}ms (budget 400)`);
 

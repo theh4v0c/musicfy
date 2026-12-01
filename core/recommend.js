@@ -17,6 +17,9 @@ function rng(seed) {
 }
 
 function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [], includeChildren = false, seed = 0 } = {}) {
+  const mark = () => Number(process.hrtime.bigint() / 1000n) / 1000;
+  const T = process.env.MF_PERF ? { at: mark() } : null;
+  const lap = (k) => { if (!T) return; const n = mark(); T[k] = +(n - T.at).toFixed(1); T.at = n; };
   const now = Math.floor(Date.now() / 1000);
   const since = now - days * 86400;
 
@@ -30,6 +33,7 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
     WHERE l.played_at >= ? ${childClause} GROUP BY l.track_id ORDER BY last DESC`).all(since);
   const recentWeight = new Map(recent.map((r) => [r.id, r.plays]));
   const lastPlay = new Map(recent.map((r) => [r.id, r.last]));
+  lap('recent');
 
   // the taste profile reads a longer window than "what is playing now", and no single track
   // counts more than three times: one track on repeat was deciding the whole page
@@ -42,45 +46,71 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
   // 2. what used to play with it, from the historical co-listening graph
   const seeds = recent.slice(0, 40).map((r) => r.id);
   const neighbours = new Map();
-  for (const id of seeds) {
-    const t = db.prepare('SELECT artist FROM tracks WHERE id=?').get(id);
-    if (!t || !t.artist) continue;
-    const edges = db.prepare(`SELECT b, w FROM play_edges WHERE a=? ORDER BY w DESC LIMIT 12`).all(t.artist);
-    for (const e of edges) {
-      const w = Number(e.w) || 0;
-      if (!w) continue;
-      neighbours.set(e.b, Math.max(neighbours.get(e.b) || 0, w));
+  if (seeds.length) {
+    // one query for the artists, one for their edges: this used to be 80 round trips
+    const ph = seeds.map(() => '?').join(',');
+    const artists = [...new Set(db.prepare(`SELECT artist FROM tracks WHERE id IN (${ph})`).all(...seeds)
+      .map((r) => r.artist).filter(Boolean))];
+    if (artists.length) {
+      const ap = artists.map(() => '?').join(',');
+      const edges = db.prepare(`SELECT CASE WHEN a IN (${ap}) THEN b ELSE a END rel, w FROM play_edges
+        WHERE a IN (${ap}) OR b IN (${ap}) ORDER BY w DESC LIMIT ?`)
+        .all(...artists, ...artists, ...artists, Math.min(600, artists.length * 12));
+      for (const e of edges) {
+        const w = Number(e.w) || 0;
+        if (!w) continue;
+        neighbours.set(e.rel, Math.max(neighbours.get(e.rel) || 0, w));
+      }
     }
   }
   const maxEdge = Math.max(1, ...neighbours.values());
+  lap('seeds');
 
-  // 3. candidate pool: everything with audio, minus what has been played in the window
-  const pool = db.prepare(`SELECT t.id, t.title, t.artist, t.genre_family, t.bpm, t.key, t.key_scale,
-      (SELECT COUNT(*) FROM listens l WHERE l.track_id=t.id) plays,
-      (SELECT MAX(l.played_at) FROM listens l WHERE l.track_id=t.id) last,
-      (SELECT COUNT(*) FROM files f WHERE f.track_id=t.id AND f.tier='owned') owned
-    FROM tracks t`).all();
+  // 3. the only rows scoring can see: the ones this listener could plausibly get. The
+  // profile below is SQL aggregates over the listens, not a scan of the whole library that
+  // the old code then filtered in JavaScript.
+  // one pass over the window for both the families and the tempo: each track counts at most
+  // three times, so one record on repeat cannot decide the page
+  const famRows = db.prepare(`WITH x AS (SELECT track_id, COUNT(*) n FROM listens WHERE played_at >= ? GROUP BY track_id)
+    SELECT t.genre_family f, SUM(MIN(x.n,3)) w,
+      SUM(CASE WHEN t.bpm > 0 THEN t.bpm * MIN(x.n,3) ELSE 0 END) bw,
+      SUM(CASE WHEN t.bpm > 0 THEN MIN(x.n,3) ELSE 0 END) nw
+    FROM x JOIN tracks t ON t.id=x.track_id
+    WHERE t.genre_family IS NOT NULL AND t.genre_family != ''
+      ${includeChildren ? '' : "AND t.genre_family != 'children'"}
+    GROUP BY t.genre_family ORDER BY w DESC LIMIT 6`).all(profileSince);
+  const bpmRow = {
+    s: famRows.reduce((a, r) => a + (r.bw || 0), 0),
+    w: famRows.reduce((a, r) => a + (r.nw || 0), 0),
+  };
+  const keyRows = db.prepare(`SELECT t.key, t.key_scale FROM listens l JOIN tracks t ON t.id=l.track_id
+    WHERE l.played_at >= ? AND t.key IS NOT NULL AND t.key != '' ORDER BY l.played_at DESC LIMIT 40`).all(profileSince);
+  const keys = keyRows.map((r) => camelotOf(r.key, r.key_scale)).filter(Boolean);
 
-  // taste profile: families and tempo over the longer window, each track capped at three
-  const played = pool.filter((p) => profileWeight.has(p.id) && p.owned
-    && (includeChildren || p.genre_family !== 'children'));
   const famCount = {};
-  let bpmSum = 0, bpmW = 0;
-  const keys = [];
-  for (const p of played) {
-    const w = profileWeight.get(p.id) || 1;
-    if (p.genre_family) famCount[p.genre_family] = (famCount[p.genre_family] || 0) + w;
-    if (p.bpm) { bpmSum += p.bpm * w; bpmW += w; }
-    const c = camelotOf(p.key, p.key_scale);
-    if (c) keys.push(c);
-  }
-  const famRanked = Object.entries(famCount).sort((a, b) => b[1] - a[1]);
-  const topFamily = famRanked[0];
-  // three families, scaled: a second family the listener actually plays is a recommendation,
-  // not noise, and it stops one family from deciding every row
-  const famTop = topFamily ? topFamily[1] : 0;
+  for (const r of famRows) famCount[r.f] = r.w;
+  const famRanked = famRows.map((r) => [r.f, r.w]);
+  const famTop = famRanked.length ? famRanked[0][1] : 0;
   const famScore = new Map(famRanked.slice(0, 3).map(([f, n]) => [f, famTop ? n / famTop : 0]));
-  const avgBpm = bpmW ? bpmSum / bpmW : null;
+  const topFamily = famRanked[0];
+  const avgBpm = bpmRow && bpmRow.w ? bpmRow.s / bpmRow.w : null;
+
+  // a candidate has audio, is not children's music, and was not heard in the last two weeks;
+  // anything from a family this listener plays, or never played at all, is worth scoring
+  lap('profile');
+  const cutoff = now - 14 * 86400;
+  const famIn = famRanked.slice(0, 3).map(([f]) => f);
+  const famSql = famIn.length ? `AND (t.genre_family IN (${famIn.map(() => '?').join(',')}) OR COALESCE(s.plays,0) = 0)` : '';
+  const pool = db.prepare(`SELECT t.id, t.title, t.artist, t.genre_family, t.bpm, t.key, t.key_scale,
+      COALESCE(s.plays,0) plays, s.last_play last, COALESCE(s.owned,0) owned
+    FROM tracks t LEFT JOIN track_stats s ON s.track_id=t.id
+    WHERE COALESCE(s.owned,0) > 0
+      ${includeChildren ? '' : "AND COALESCE(t.genre_family,'') != 'children'"}
+      AND (s.last_play IS NULL OR s.last_play < ?)
+      ${famSql}
+    ORDER BY s.last_play ASC
+    LIMIT 3000`).all(cutoff, ...famIn);
+  lap('pool');
 
   const playlisted = excludePlaylisted
     ? new Set(db.prepare('SELECT DISTINCT track_id id FROM playlist_tracks').all().map((r) => r.id))
@@ -128,6 +158,7 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
 
   // a fresh seed varies the cut without lowering the bar: quality times a small random
   // factor, so a refresh gives a different list from the same good pool
+  lap('score');
   const rand = rng(seed);
   for (const p of scored) p.key = p.score * (0.8 + 0.4 * rand());
   scored.sort((a, b) => b.key - a.key);
@@ -155,7 +186,9 @@ function build(db, { days = 30, limit = 40, excludePlaylisted = false, avoid = [
     const have = new Set(picked.map((p) => p.id));
     for (const p of scored) { if (picked.length >= limit) break; if (!have.has(p.id)) picked.push(p); }
   }
+  lap('sort');
   return {
+    ...(T ? { timing: T } : {}),
     window: days,
     profile: { plays: recent.reduce((n, r) => n + r.plays, 0), topFamily: topFamily ? topFamily[0] : null, avgBpm: avgBpm ? Math.round(avgBpm) : null },
     picks: picked,

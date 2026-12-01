@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.43 — 2026-12-01
+
+- **The greeting's fact wraps instead of being cut.** On a phone the line was forced to
+  `nowrap` with `overflow: hidden`, so "…Play this hour" was clipped mid-word. It is a flex
+  row that wraps now: the sentence on one line, the action under it, nothing hidden.
+- **The name in the greeting is accent-coloured**, matching the onboarding preview. It was
+  the only place the name was set in plain white.
+
 ## 0.8.42 — 2026-11-30
 
 Performance P0, measured on the live library and on a seeded 100k database.

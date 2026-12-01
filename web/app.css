@@ -211,7 +211,7 @@ main.main { grid-area: main; display: flex; flex-direction: column; overflow: hi
 .mast-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 26px; margin: 14px 0 14px; }
 .mast-copy { min-width: 0; }
 .mast-greet { margin: 0; font-size: clamp(28px, 3.4vw, 42px); line-height: 1; letter-spacing: -.03em; font-weight: 600; }
-.mast-greet .mast-name { color: var(--fg); margin-left: .22em; }
+.mast-greet .mast-name { color: var(--acc); margin-left: .22em; }
 .mast-note { margin: 10px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 62ch; }
 .mast-side { flex: none; width: 292px; display: flex; flex-direction: column; gap: 8px; }
 .flow-key { display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 15px; border-radius: var(--r-lg); cursor: pointer; font-family: inherit; text-align: left;
@@ -297,7 +297,7 @@ main.main { grid-area: main; display: flex; flex-direction: column; overflow: hi
   .mast-main { gap: 10px; margin: 10px 0 12px; }
   .mast-greet { font-size: 25px; }
   .mast-note { margin-top: 6px; }
-  .mast-fact { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mast-fact { max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; }
   .flow-key { padding: 8px 12px; }
   .flow-key-k { width: 30px; height: 30px; }
   .flow-key-t i { display: none; }
@@ -1926,10 +1926,10 @@ body.kids .btn-primary { min-height: calc(var(--h-touch) + 4px); }
 body.kids .kids-back { min-height: var(--h-touch); }
 
 /* the greeting's fact is the control it describes */
-button.mast-fact { display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 0;
+button.mast-fact { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; max-width: 100%; padding: 0;
   border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 button.mast-fact b { font-weight: 600; color: var(--fg-soft); }
-button.mast-fact i { font-style: normal; color: var(--acc); white-space: nowrap; }
+button.mast-fact i { font-style: normal; color: var(--acc); }
 button.mast-fact:hover b { color: var(--fg); }
 
 /* the child's one pick of the day, in the mast next to Mix it up */
