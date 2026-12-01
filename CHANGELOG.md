@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.47 — 2026-12-01
+
+- **A playlist row and a track row are one row now.** They were built separately: the
+  playlist list used a 40px cover, a 13px title, a 6px gutter and 8px padding, while the
+  track list used 46px, 14.5px, a 12px gutter and 6px. Side by side they read as two
+  products. Measured on a phone before and after: row 57 → 59px, cover 40 → 46px, title
+  13 → 14.5px, play button x 22 → 28 — now identical to a track row down to the pixel.
+- **The 6px that kept them apart was an empty column.** `.tno` had `min-height: 52px` on a
+  phone to make the play button hittable, but the button already carries a 44px hit area
+  through its own `::after`. The min-height only made every track row taller than every
+  playlist row.
+- **A phone row is two lines.** The genre chip was a third line on track rows only, so the
+  two lists could never line up. It is desktop-only now; genres are still reachable from
+  the Genres filter.
+- Hairlines separate rows where there is no hover (a phone); on a desktop both lists
+  separate rows with the hover wash instead.
+
 ## 0.8.46 — 2026-12-01
 
 - **The keyboard no longer opens when you switch tabs.** Search, A&R and the child's search

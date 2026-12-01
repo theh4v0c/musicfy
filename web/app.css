@@ -476,7 +476,10 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .set-facts { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--fg-soft); }
 /* the play control has to be hittable with a thumb */
 @media (max-width: 760px) {
-  .tno { min-height: 52px; }
+  /* the gutter is the play control, not a tall empty column: the 44px hit area comes from
+     the ::after on the button, and the min-height here made every track row 6px taller
+     than every playlist row */
+  .tno { min-height: 0; }
   .tno-play { width: 30px; height: 30px; display: inline-flex; border-color: var(--line); }
   .trow { padding-top: 6px; padding-bottom: 6px; min-height: 56px; }
   .ctx { max-width: min(92vw, 340px); }
@@ -587,12 +590,18 @@ button.alink { padding: 0; border: 0; background: none; font-family: inherit; co
 .pgrid.compact .pcard-name { font-size: 12.5px; margin: 7px 0 3px; }
 .pgrid.compact .pcard-sub { font-size: 10.5px; }
 .plist { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.lrow { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
+/* a playlist row is a track row with a different second line: same gutter, same cover,
+   same title size. It had its own numbers (40px cover, 13px title, 6px gutter) and next to
+   a track list it read as another product. */
+.lrow { display: flex; align-items: center; gap: 10px; padding: 6px 12px; cursor: pointer; }
+/* hairlines where there is no hover to separate rows; a desktop row washes instead, as a
+   track row does */
+@media (max-width: 920px) { .lrow { border-bottom: 1px solid var(--line); } }
 .lrow:hover { background: var(--bg-elev); }
-.lrow-art { width: 40px; height: 40px; border-radius: var(--r-sm); object-fit: cover; background: var(--bg-elev2); flex: none; }
+.lrow-art { width: 46px; height: 46px; border-radius: var(--r-sm); object-fit: cover; background: var(--bg-elev2); flex: none; }
 .lrow-art.ph { display: grid; place-items: center; color: #fff; }
 .lrow-t { min-width: 0; flex: 1; display: flex; flex-direction: column; }
-.lrow-t b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lrow-t b { font-size: var(--fs-row); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lrow-t i { font-style: normal; font-size: 11px; color: var(--fg-mute); }
 .lrow-play { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--fg); display: grid; place-items: center; cursor: pointer; }
 .lrow-play svg { width: 11px; height: 11px; }
@@ -1205,6 +1214,10 @@ main.main { transition: margin-right .18s ease; }
   .thead { display: none; }
   .trow { grid-template-columns: 30px 46px 1fr 40px 30px; }
   .tartist, .talbum, .tadded, .trbadge, .tdur { display: none; }
+  /* a phone row is a title and one meta line, exactly like a playlist row: the genre chip
+     was a third line that made track rows taller than the list beside them */
+  .trow .genrechip { display: none; }
+  .trow { border-bottom: 1px solid var(--line); }
   .pgrid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
   .hero-greet { font-size: 22px; }
   .sec-title { font-size: var(--fs-section); }

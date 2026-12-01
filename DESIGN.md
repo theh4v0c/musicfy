@@ -316,10 +316,16 @@ for a child and the copy says so.
 | `.pcard` / card | `--r-lg` | 12px | `--bg-elev` | playlists, albums, artists |
 | `.answer`, `.inline-panel`, `.set-card` | `--r-lg` | 14–16px | `--bg-elev` | blocks inside a page |
 | `.trow` row | `--r-sm` | 6px 12px | transparent, `--bg-elev` on hover | track list |
+| `.lrow` row | (same) | 6px 12px | (same) | playlist list — the same row, not a cousin |
 | `.mini` player | `--r-lg` | 8px 12px | `--bg-elev2` | phone, above the bar |
 
 Cards are 150px wide in a rail on desktop, 128px on a phone, with the artwork square
 and the title under it. A rail scrolls sideways; it does not wrap.
+
+A list row is one component, whichever list it is in: a 30px play in the gutter, a 46px
+cover, the 14.5px title, one 11px meta line, 6/12 padding. A playlist row and a track row
+next to each other must measure the same — a phone row is two lines, so the genre chip is
+a desktop-only detail.
 
 A section with nothing under it is removed, not shown with a hint. Two headings over a void
 read as a broken page; the empty state block is the only thing that speaks for an empty
