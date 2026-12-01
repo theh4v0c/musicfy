@@ -379,9 +379,21 @@ function upsertTrack({ title, artist, album, year, duration, format, spotify_id,
   }
   const uid = uidOf(artist, album, title);
   const t = now();
-  const r = db.prepare(`INSERT INTO tracks (uid,dup_key,title,artist,album,year,duration,format,spotify_id,track_no,disc_no,added_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(uid, dupKey, title, artist || '', album || '', year || null, duration || null, format || null, spotify_id || null, track_no || null, disc_no || null, t, t);
+  let r;
+  try {
+    r = db.prepare(`INSERT INTO tracks (uid,dup_key,title,artist,album,year,duration,format,spotify_id,track_no,disc_no,added_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(uid, dupKey, title, artist || '', album || '', year || null, duration || null, format || null, spotify_id || null, track_no || null, disc_no || null, t, t);
+  } catch (e) {
+    // uid is the literal artist|album|title. A row can hold that uid while its dup_key has
+    // since been recomputed (a repaired title, a stripped remaster suffix), so the lookup
+    // above misses it and the insert hits the unique index. Same literal identity: use it.
+    if (!/UNIQUE/i.test(String(e && e.message))) throw e;
+    const byUid = db.prepare('SELECT id FROM tracks WHERE uid=?').get(uid);
+    if (!byUid) throw e;
+    db.prepare('UPDATE tracks SET spotify_id=COALESCE(spotify_id,?), updated_at=? WHERE id=?').run(spotify_id || null, t, byUid.id);
+    return byUid.id;
+  }
   return Number(r.lastInsertRowid);
 }
 
@@ -1287,7 +1299,7 @@ const LADDER_TTL = Number(process.env.MUSICFY_LADDER_TTL || 5 * 60 * 1000);
 const ladderCache = new Map();
 
 // 4. schema version, so column changes stop being invisible
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 function currentVersion() {
   try {
     const row = db.prepare('SELECT value FROM meta WHERE key=?').get('schema_version');
@@ -1417,6 +1429,11 @@ function migrate() {
       db.exec('CREATE INDEX IF NOT EXISTS ix_tracks_has_art ON tracks(has_art)');
       db.exec('CREATE INDEX IF NOT EXISTS ix_tracks_family ON tracks(genre_family)');
       db.exec('CREATE INDEX IF NOT EXISTS ix_tracks_bpm ON tracks(bpm)');
+    }],
+    [12, () => {
+      // a mirrored playlist can be synced later, and an album id is not a playlist id: the
+      // url the user pasted is the only thing that can be resolved again
+      try { db.exec('ALTER TABLE playlists ADD COLUMN source_url TEXT'); } catch {}
     }],
     [11, () => {
       // Denormalised counts, because three read paths asked the same questions per row:
@@ -3155,9 +3172,9 @@ const server = http.createServer(async (req, res) => {
           if (info.kind === 'track') return json(res, 400, { error: 'That is a single track. Use its download button instead.' });
           // albums are imported as a playlist with the album name
           const pid = `sp-${info.id}`;
-          db.prepare(`INSERT INTO playlists (id,name,source,spotify_id,kind,created_at,updated_at) VALUES (?,?,?,?,?,?,?)
-            ON CONFLICT(id) DO UPDATE SET name=excluded.name, updated_at=excluded.updated_at`)
-            .run(pid, info.title || 'Spotify playlist', 'spotify', info.id, 'listen', now(), now());
+          db.prepare(`INSERT INTO playlists (id,name,source,spotify_id,source_url,kind,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name, source_url=COALESCE(excluded.source_url, source_url), updated_at=excluded.updated_at`)
+            .run(pid, info.title || 'Spotify playlist', 'spotify', info.id, target, 'listen', now(), now());
           let pos = 0, added = 0;
           for (const tr of (info.tracks || [])) {
             if (!tr.title) continue;
@@ -3177,6 +3194,52 @@ const server = http.createServer(async (req, res) => {
           }
           json(res, 200, { playlist: pid, name: info.title, tracks: pos, added });
         } catch (e) { upstreamError(res, e, '/api/mirror/spotify'); }
+      });
+      return;
+    }
+
+    // re-sync a Spotify-mirrored playlist: add what was added upstream, remove nothing.
+    // A removed track may already be downloaded and in a crate; deleting another person's
+    // library rows because a playlist changed upstream is not a sync, it is a surprise.
+    const mSync = u.pathname.match(/^\/api\/playlists\/([^/]+)\/sync$/);
+    if (mSync && req.method === 'POST') {
+      onEnd(req, res, async () => {
+        const pid = decodeURIComponent(mSync[1]);
+        const p = db.prepare('SELECT id,name,source,spotify_id,source_url FROM playlists WHERE id=?').get(pid);
+        if (!p) return json(res, 404, { error: 'no such playlist' });
+        if (p.source !== 'spotify' || !p.spotify_id) {
+          return json(res, 400, { error: 'This playlist was not imported from Spotify, so there is nothing to sync.' });
+        }
+        const target = p.source_url || `https://open.spotify.com/playlist/${p.spotify_id}`;
+        try {
+          const info = await spotify.resolve(target);
+          if (!info || info.kind === 'track' || !Array.isArray(info.tracks)) {
+            return json(res, 404, { error: 'Spotify did not return that playlist any more.' });
+          }
+          const have = new Set(db.prepare('SELECT track_id FROM playlist_tracks WHERE playlist_id=?').all(pid).map((r) => r.track_id));
+          let pos = Number(db.prepare('SELECT COALESCE(MAX(position),-1)+1 m FROM playlist_tracks WHERE playlist_id=?').get(pid).m) || 0;
+          let added = 0;
+          db.exec('BEGIN');
+          try {
+            for (const tr of info.tracks) {
+              if (!tr.title) continue;
+              const tid = upsertTrack({
+                title: tr.title,
+                artist: (tr.artists || []).join(', '),
+                duration: tr.durationMs ? tr.durationMs / 1000 : null,
+                spotify_id: tr.id,
+              });
+              if (have.has(tid)) continue;
+              const r = db.prepare('INSERT OR IGNORE INTO playlist_tracks (playlist_id,track_id,position,added_at) VALUES (?,?,?,?)')
+                .run(pid, tid, pos, now());
+              if (!r.changes) continue;
+              have.add(tid); pos += 1; added += 1;
+            }
+            db.exec('COMMIT');
+          } catch (e) { db.exec('ROLLBACK'); throw e; }
+          db.prepare('UPDATE playlists SET updated_at=?, source_url=COALESCE(?, source_url) WHERE id=?').run(now(), target, pid);
+          return json(res, 200, { playlist: pid, name: info.title || p.name, added, total: have.size, upstream: info.tracks.length });
+        } catch (e) { return upstreamError(res, e, 'playlist sync'); }
       });
       return;
     }
@@ -5894,6 +5957,14 @@ const server = http.createServer(async (req, res) => {
         FROM playlists p ORDER BY p.name`).all();
       for (const r of rows) r.analysis_version = V;
       return json(res, 200, rows);
+    }
+
+    // where the audio for a track lives, so the desktop app can show it in the file manager
+    const mPath = u.pathname.match(/^\/api\/tracks\/(\d+)\/path$/);
+    if (mPath) {
+      const f = db.prepare("SELECT path,tier FROM files WHERE track_id=? AND tier='owned' LIMIT 1").get(Number(mPath[1]));
+      if (!f || !f.path) return json(res, 404, { error: 'no file for this track' });
+      return json(res, 200, { path: f.path, tier: f.tier });
     }
 
     // download one owned track to the device

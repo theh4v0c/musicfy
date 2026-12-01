@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.8.48 — 2026-12-01
+
+- **Re-sync a Spotify playlist.** A playlist imported from Spotify now has **Sync with
+  Spotify** in its ⋯ menu: it re-reads the upstream list and appends the tracks that were
+  added since the import. It never removes anything — a track that left the Spotify playlist
+  may already be downloaded and in a crate, and deleting it is not a sync. Measured on a real
+  playlist: 89 → 99 tracks, 10 added; a second run adds 0 and changes nothing.
+  - The playlist remembers the URL it was imported from (`playlists.source_url`, schema 12),
+    so an album id is not mistaken for a playlist id.
+  - The sync runs in one transaction: a Spotify error leaves the playlist exactly as it was.
+  - Found on the way: `upsertTrack` could hit `UNIQUE constraint failed: tracks.uid` when a
+    row's `dup_key` had been recomputed by a metadata repair but its uid still matched the
+    literal artist|album|title. It now resolves that row instead of failing.
+- **Show in Finder.** A downloaded track has **Show in Finder** in its ⋯ menu (desktop app
+  only). The core answers where the file is (`GET /api/tracks/:id/path`), and the app maps a
+  host path (`/media/<user>/<share>/…`) to the same share mounted here (`/Volumes/<share>/…`).
+  A remote file that is not reachable from this Mac says so instead of opening an empty
+  folder; the bridge refuses anything outside the home folder or a mounted volume.
+- **A page's filter is in one place.** It was after the browse chips on Library, before the
+  actions on Playlists, and under a sentence on A&R. Every page with a filter now starts with
+  it: full width, 46px, 14px radius, 18px under the bar — measured identical on Library,
+  Playlists, Search and A&R. A&R's one sentence moved under the field as a hint.
+
 ## 0.8.47 — 2026-12-01
 
 - **A playlist row and a track row are one row now.** They were built separately: the

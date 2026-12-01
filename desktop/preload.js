@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('musicfyDesktop', {
   version: process.versions.electron,
   pickFolder: () => ipcRenderer.invoke('musicfy:pick-folder'),
   reveal: (which) => ipcRenderer.invoke('musicfy:reveal', which),
+  // reveal one file the page named; main refuses anything that is not on this machine
+  revealPath: (p) => ipcRenderer.invoke('musicfy:reveal-path', p),
   info: () => ipcRenderer.invoke('musicfy:info'),
   mode: () => ipcRenderer.invoke('musicfy:mode'),
   connect: (url) => ipcRenderer.invoke('musicfy:connect', url),

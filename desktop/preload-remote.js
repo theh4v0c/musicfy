@@ -15,4 +15,7 @@ contextBridge.exposeInMainWorld('musicfyDesktop', {
     return () => ipcRenderer.removeListener('musicfy:usb-progress', h);
   },
   setPlaying: (playing) => ipcRenderer.send('musicfy:playing', !!playing),
+  // "show me this file": the path comes from the server, and main only reveals a copy that
+  // exists on this Mac, so this cannot be used to walk the filesystem
+  revealPath: (p) => ipcRenderer.invoke('musicfy:reveal-path', p),
 });

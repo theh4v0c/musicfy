@@ -591,6 +591,31 @@ ipcMain.handle('musicfy:pick-folder', async () => {
 
 ipcMain.handle('musicfy:reveal', (_e, which) => shell.openPath(which === 'music' ? MUSIC : HOME));
 
+/* The page knows where the core keeps a file, not where this machine keeps it. A library on
+ * a Linux host lives under /media/<user>/<share>/...; that share is usually mounted here at
+ * /Volumes/<share>, which is the one translation worth making. Nothing is revealed unless the
+ * path exists on this machine. */
+function resolveLocalFile(raw) {
+  const p = String(raw || '');
+  if (!p || !path.isAbsolute(p)) return null;
+  const tries = [p];
+  const m = p.match(/^\/media\/[^/]+\/([^/]+)\/(.+)$/);
+  if (m) tries.push(path.join('/Volumes', m[1], m[2]));
+  for (const t of tries) {
+    try { if (fs.existsSync(t)) return t; } catch {}
+  }
+  return null;
+}
+ipcMain.handle('musicfy:reveal-path', (_e, p) => {
+  const found = resolveLocalFile(p);
+  if (!found) return { ok: false };
+  // the page may only ask for a file inside the places a library can live on this machine
+  const allowed = found.startsWith(HOME + path.sep) || found.startsWith('/Volumes/');
+  if (!allowed) return { ok: false };
+  try { shell.showItemInFolder(found); } catch { return { ok: false }; }
+  return { ok: true, path: found };
+});
+
 ipcMain.handle('musicfy:info', () => ({ home: HOME, music: MUSIC, version: VERSION }));
 
 ipcMain.handle('musicfy:mode', () => ({ remote: remoteUrl() }));

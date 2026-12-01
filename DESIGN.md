@@ -338,10 +338,12 @@ the app's own unit) with a broken waveform in accent inside it (the thing that i
 drawn in the same stroke language as the rest. No illustrations of empty boxes, ghosts, notes
 or sad faces.
 
-The page name lives in the top bar, once. Library and Search start with their toolbar: the
-first track row is the content. Playlists, Settings and A&R start with an inline `.page-sub`
-line, not a hero card. Prep is the only page with a real hero: its card carries the title and
-the coverage meter. A hidden `h1` keeps the outline correct.
+The page name lives in the top bar, once. A page with a filter starts with that filter: one
+`.search` field, full width, 46px, 18px under the bar, before chips, actions or tabs — the
+same place on Library, Playlists, Search and A&R. Settings and A&R then carry an inline
+`.page-sub` line (A&R's sits under its field, not above it), not a hero card. Prep is the only
+page with a real hero: its card carries the title and the coverage meter. A hidden `h1` keeps
+the outline correct.
 
 The Library toolbar is four ways into the library (Artists, Albums, Genres, For you) plus
 one Tools menu for import, upload, recent downloads and the BPM sort. Ten equal pills across

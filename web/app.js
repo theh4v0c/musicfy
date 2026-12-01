@@ -332,6 +332,7 @@ function openCtx(t, x, y) {
     ${t.has_art ? '<button data-act="cover-pl">Use this cover for a playlist</button>' : ''}
     ${(hasAudio(t) && Number(t.bitrate || 0) > 0 && Number(t.bitrate) < 180000) ? '<button data-act="upgrade">Find higher quality</button>' : ''}
     ${hasAudio(t) ? '<button data-act="tofile">Download to device</button>' : ''}
+    ${hasAudio(t) && window.musicfyDesktop && window.musicfyDesktop.revealPath ? '<button data-act="reveal">Show in Finder</button>' : ''}
     ${hasAudio(t) ? `<button data-act="analyze">${t.bpm ? 'Re-analyze' : 'Analyze'} BPM &amp; key</button>` : ''}
     ${hasAudio(t) ? '<button data-act="tags">Write Traktor tags</button>' : ''}
     ${hasAudio(t) ? `<button data-act="offline">${state.offlineIds && state.offlineIds.has(t.id) ? 'Remove from offline' : 'Save for offline'}</button>` : ''}
@@ -520,6 +521,16 @@ $('ctx').addEventListener('click', async (e) => {
     return;
   }
   if (act === 'tofile') { saveExport(`/api/tracks/${t.id}/file`); return; }
+  if (act === 'reveal') {
+    try {
+      const where = await api(`/api/tracks/${t.id}/path`, { nocache: true });
+      const out = await window.musicfyDesktop.revealPath(where.path);
+      // a remote library is only reachable on its own machine; say so rather than open
+      // an empty folder
+      if (!out || !out.ok) toast('That file is on the server, not on this Mac.', 5000);
+    } catch { toast('No downloaded file for this track.', 4000); }
+    return;
+  }
   if (act === 'cover') { uploadTrackCover(t.id); return; }
   if (act === 'dl') {
     fetch(`/api/tracks/${t.id}/download`, { method: 'POST' })
@@ -1063,6 +1074,7 @@ function openPlaylistMenu(p, x, y) {
   const m = $('ctx');
   m.innerHTML = `<div class="ctx-title"><span class="ctx-name">${esc(p.name)}</span></div>
     <button data-act="pl-play">Play</button>
+    ${p.source === 'spotify' ? '<button data-act="pl-sync">Sync with Spotify</button>' : ''}
     <button data-act="pl-kids">${p.kids ? tr('Remove from Kids Mode') : tr('Use in Kids Mode')}</button>
     <button data-act="pl-upload">Upload tracks</button>
     <button data-act="pl-rename">Rename</button>
@@ -1106,6 +1118,19 @@ function openPlaylistMenu(p, x, y) {
     }
     closeCtx(true); m.onclick = null;
     if (act === 'pl-play') { playPlaylist(p.id); return; }
+    if (act === 'pl-sync') {
+      toast('Checking Spotify', 3000);
+      try {
+        const r = await api(`/api/playlists/${encodeURIComponent(p.id)}/sync`, { method: 'POST' });
+        afterWrite();
+        await loadPlaylists();
+        refreshView();
+        toast(r.added
+          ? `${r.added} new track${r.added === 1 ? '' : 's'} - ${r.total} in this playlist`
+          : `Nothing new - ${r.total} tracks`, 6000);
+      } catch (e) { toast(`Could not sync: ${e.message || e}`, 7000); }
+      return;
+    }
     if (act === 'pl-kids') {
       try {
         await api(`/api/playlists/${encodeURIComponent(p.id)}`, {
@@ -2203,7 +2228,7 @@ async function renderLibrary() {
   const all = ownerPlaylists();
   const dj = all.filter((x) => x.kind !== 'listen').length;
   v.innerHTML = `<h1 class="sr-only">Playlists</h1>
-    <input class="search pl-filter-sm" id="lib-filter" placeholder="${tr('Filter playlists')}" value="${esc(state.plFilter || '')}" autocomplete="off">
+    <div class="search-wrap pl-filter-sm"><input class="search" id="lib-filter" placeholder="${tr('Filter playlists')}" value="${esc(state.plFilter || '')}" autocomplete="off"></div>
     <div class="page-head">
       <div class="page-actions">
         <button class="btn btn-primary" id="lib-newpl">New playlist</button>
@@ -2626,10 +2651,11 @@ async function renderSongs(push = true) {
   renderSidebar();
   $('view-title').textContent = tr('Library');
   const v = $('view');
+  // the filter is the first thing under the title on every page that has one
   v.innerHTML = `<h1 class="sr-only">Library</h1>
+    <div class="search-wrap"><input class="search" id="songs-q" placeholder="Filter this library" autocomplete="off"></div>
     <div class="songs-chips" id="songs-chips"></div>
     <div class="songs-head songs-actions">
-      <input class="search" id="songs-q" placeholder="Filter this library" autocomplete="off">
       <div class="mode-tabs" id="songs-filter">
         <button class="mode-tab on" data-f="all">All</button>
         <button class="mode-tab" data-f="owned">Downloaded</button>
@@ -4541,10 +4567,12 @@ async function renderAskAi() {
   const v = $('view');
   // Generic on purpose: a fresh install must show examples that make sense without the
   // owner's library, artists or taste. No real artist names, no library-derived prompts.
+  // the field is the first control on every page that has one; the sentence that explains
+  // it sits under the field, where it reads as a hint for what to type
   v.innerHTML = `<h1 class="sr-only">A&amp;R</h1>
-    <p class="page-sub">Describe what you want; it builds a draft before anything is saved.</p>
     <div class="search-wrap">
       <input class="search" id="ai-q" placeholder="Describe what you want: a playlist, a filter or a question" autocomplete="off">
+      <p class="ask-sub">Describe what you want; it builds a draft before anything is saved.</p>
       <div class="ask-hint">
         <button class="ask-ex" data-ask="create a playlist of 20 tracks">create a playlist of 20 tracks</button>
         <button class="ask-ex" data-ask="tracks between 120 and 130 BPM">tracks between 120 and 130 BPM</button>
