@@ -5,12 +5,12 @@
 A consistency sweep across the list pages. Every item below was measured on a phone (390px)
 and a desktop (1440px), not eyeballed.
 
-- **The view switch is in one place.** It had four: inside Library's filter row, next to Sort
-  on Playlists, in Prep's hero tool row, and between the action buttons on a playlist — and
-  on a playlist it appeared twice, because the ⋯ menu was appended before the download
-  button. Every page with a list now uses `.list-bar`: filters/sort left, count and view
-  switch right. Measured: switch at 16px from the right edge and 46px above the first row on
-  Library, Playlists and playlist detail.
+- **The view switch is in one place.** It had four homes: inside Library's filter row, next
+  to Sort on Playlists, in Prep's hero tool row, and between a playlist's action buttons.
+  Every page with a list now uses `.list-bar`: filters/sort left, count and view switch right.
+  Measured: switch at 16px from the right edge and 46px above the first row on Library,
+  Playlists and playlist detail. (On a playlist the ⋯ menu had also been pushed into the
+  middle of the row by the "Download N" button; the menu is last again.)
 - **The count moved next to the switch** (it was a separate line under the toolbar on
   Playlists, and inside the filter row on Library). One `.meta-line`, same position.
 - **Two card grids, one geometry.** Library's grid was `minmax(150px)` with a 14px gap;
