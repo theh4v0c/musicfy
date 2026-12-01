@@ -399,9 +399,14 @@ its label, not a full-width input.
 - Top bar: 64px desktop, 56px phone, one 30px icon control per side.
 - The view is the only scroller. Page padding 26/28/48 desktop, 18/16/130 phone — the
   130 clears the mini player and the bottom bar.
-- The home masthead does one job: greet and offer Flow. On-deck picks sit below the
-  first content rail, so music starts in the top third; the old library counters were
-  removed.
+- The home masthead is one grid row: greeting and its fact on the left, a shelf of four
+  covers of what this listener plays in the middle, Flow on the right. The shelf appears
+  only when the card itself has **1020px inside** (a container query, not a viewport
+  breakpoint); below the wide breakpoint the shelf goes away and the buttons take the
+  line under the greeting. It is never allowed to squeeze the greeting: the copy keeps
+  at least 430px wherever the shelf shows.
+- On-deck picks sit below the first content rail, so music starts in the top third; the
+  old library counters were removed.
 - Bottom bar 60px + safe-area; the mini player floats at 64px from the bottom.
 - Breakpoints, and only these three: **920** (shell switches to phone/tablet), **760**
   (dense phone rules), **1281** (wide table columns). A new breakpoint is a design

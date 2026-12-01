@@ -208,12 +208,15 @@ main.main { grid-area: main; display: flex; flex-direction: column; overflow: hi
 .mast-fact { font-size: 13.5px; line-height: 1.45; color: var(--fg-mute); }
 .mast-chip { font-size: 10.5px; letter-spacing: .04em; padding: 3px 10px; border-radius: var(--r-pill); color: var(--fg-soft);
   border: 1px solid var(--line); background: rgba(255,255,255,.035); white-space: nowrap; }
-.mast-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 26px; margin: 14px 0 14px; }
+.mast-main { display: grid; grid-template-columns: minmax(0, 1fr) 292px; align-items: start; gap: 16px 26px; margin: 14px 0 14px; }
+/* the copy keeps a readable column: the shelf and the buttons are fixed, the greeting takes
+   what is left, and below the breakpoints the row becomes one column instead of squeezing it */
 .mast-copy { min-width: 0; }
-.mast-greet { margin: 0; font-size: clamp(28px, 3.4vw, 42px); line-height: 1; letter-spacing: -.03em; font-weight: 600; }
+.mast-greet { margin: 0; font-size: clamp(28px, 3.4vw, 42px); line-height: 1; letter-spacing: -.03em; font-weight: 600; text-wrap: balance; }
 .mast-greet .mast-name { color: var(--acc); margin-left: .22em; }
+.kids-mast .mast-name { margin-left: 0; }
 .mast-note { margin: 10px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 62ch; }
-.mast-side { flex: none; width: 292px; display: flex; flex-direction: column; gap: 8px; }
+.mast-side { width: 292px; display: flex; flex-direction: column; gap: 8px; }
 .flow-key { display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 15px; border-radius: var(--r-lg); cursor: pointer; font-family: inherit; text-align: left;
   border: 1px solid rgba(255,92,57,.4); background: linear-gradient(135deg, rgba(255,92,57,.16), rgba(255,92,57,.03)); color: var(--fg);
   transition: border-color .16s ease, background .16s ease, transform .12s ease; }
@@ -261,14 +264,10 @@ main.main { grid-area: main; display: flex; flex-direction: column; overflow: hi
 .mtile-n { font-size: 18px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums;
   background: linear-gradient(180deg, #fff 20%, rgba(255,255,255,.58)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .mtile-l { font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--fg-mute); }
-.mtile-s { font-size: 11px; color: var(--fg-soft); margin-top: 2px; }@media (max-width: 1120px){
-  .mast-main { flex-direction: column; align-items: stretch; gap: 16px; }
-  .mast-side { width: auto; }
-}
-.mast-side { display: flex; flex-direction: column; gap: 8px; }
+.mtile-s { font-size: 11px; color: var(--fg-soft); margin-top: 2px; }.mast-side { display: flex; flex-direction: column; gap: 8px; }
 .mast-side .flow-key, .mast-side .mast-resume { width: 100%; }@media (max-width: 920px){
   .mast { padding: 15px 16px 0; }
-  .mast-main { flex-direction: column; align-items: stretch; gap: 16px; margin: 14px 0 16px; }
+  .mast-main { gap: 16px; margin: 14px 0 16px; }
   .mast-greet { font-size: 30px; }
   .flow-key { padding: 10px 14px; }
   .flow-key-k { width: 34px; height: 34px; }
@@ -1951,6 +1950,27 @@ button.mast-fact:hover b { color: var(--fg); }
 
 /* the shelf in the mast: what this listener actually plays, in the space the copy and the
    buttons leave empty on a wide screen */
-.mast-strip { display: flex; align-items: center; gap: 8px; flex: none; }
-.mast-strip img { width: 64px; height: 64px; border-radius: var(--r-sm); object-fit: cover; background: var(--bg-elev2); }
-@media (max-width: 1000px) { .mast-strip { display: none; } }
+/* The mast is one grid row: the greeting takes the width the type leaves it, the shelf sits
+   in the middle when there is one, the buttons keep a column of their own. Flex could not do
+   this: two fixed neighbours squeezed the greeting to a sliver, and a wrap put the buttons
+   under it while the covers floated away. */
+.mast { container-type: inline-size; }
+.mast-main { display: grid; grid-template-columns: minmax(0, 1fr) 292px; align-items: start; gap: 16px 26px; margin: 14px 0 14px; }
+.mast-copy { min-width: 0; }
+/* the buttons own the last column of whatever template is active: two columns normally,
+   three when the shelf has the width, one when the mast is narrow */
+.mast-side { width: 292px; grid-column: 2; }
+.mast-strip { display: none; }
+.mast-strip img { width: 56px; height: 56px; border-radius: var(--r-sm); object-fit: cover; background: var(--bg-elev2); }
+/* the shelf asks the mast, not the window: it appears when there are 1020px inside the card,
+   which is the width where the greeting still gets 430 */
+@container (min-width: 1020px) {
+  .mast-main:has(.mast-strip:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto 292px; }
+  .mast-main:has(.mast-strip:not([hidden])) .mast-side { grid-column: 3; }
+  .mast-strip { grid-column: 2; grid-row: 1; align-self: center; display: flex; align-items: center; gap: 8px; }
+}
+/* below the wide breakpoint the buttons take the line under the greeting */
+@media (max-width: 1281px) {
+  .mast-main, .mast-main:has(.mast-strip:not([hidden])) { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .mast-side, .mast-main:has(.mast-strip:not([hidden])) .mast-side { width: auto; grid-column: 1; }
+}

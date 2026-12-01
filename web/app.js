@@ -1433,7 +1433,7 @@ async function renderHome() {
     // the shelf: the covers of what is actually being played, filled when the greeting lands
     const strip = document.getElementById('mast-strip');
     if (strip && Array.isArray(g.covers) && g.covers.length) {
-      strip.innerHTML = g.covers.slice(0, 5).map((a) => `<img src="/api/cover-album/${encodeURIComponent(a)}?s=140&v=${state.artV || 0}" alt="" loading="lazy">`).join('');
+      strip.innerHTML = g.covers.slice(0, 4).map((a) => `<img src="/api/cover-album/${encodeURIComponent(a)}?s=140&v=${state.artV || 0}" alt="" loading="lazy">`).join('');
       strip.querySelectorAll('img').forEach((img) => { img.onerror = () => { img.style.visibility = 'hidden'; }; });
       strip.hidden = false;
     }
@@ -8268,7 +8268,8 @@ async function renderKids(tab) {
   const recent = (data.recent || []).map((r) => tracks.find((t) => t.id === r.id)).filter(Boolean).slice(0, 6);
   const last = recent[0];
   const part = greeterPartForKids();
-  const greeting = `${tr(cap(part))}${name ? `, ${esc(name)}` : ''}.`;
+  // the name is the mark in the greeting here too, not another white word
+  const greeting = `${tr(cap(part))}${name ? `, <span class="mast-name">${esc(name)}</span>` : ''}.`;
   // a kid's line is about her, not about where she stopped: what she has been playing, or
   // how much she has not heard yet
   const week = data.week || {};
