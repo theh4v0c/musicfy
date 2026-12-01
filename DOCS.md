@@ -1227,6 +1227,50 @@ Source archive `backups/musicfy-src-<stamp>.tar.gz` on the Mac and in the Pi bac
 8. Lyrics, scrobbling, queue drag reorder and offline pins are not built.
 9. Library has a small number of tracks without audio; `GET /api/downloads` reports the count.
 
+## Invariants, and how they are checked
+
+A bug only stays fixed if something fails when it comes back. Every entry below is a test,
+not a paragraph: `npm test` (unit + `bin/props.mjs`) runs against a copy of a real database
+and a hermetic core on a random port; `npm run test:dom` runs the interface properties in a
+phone viewport; `npm run bench` and `npm run bench:ui` keep the performance numbers honest.
+
+Data (schema, no server):
+
+1. `track_stats` equals a full recomputation for every track — plays, last play, owned, liked,
+   playlist count. The triggers on `listens`, `likes`, `files` and `playlist_tracks` are the
+   only writer; a route that forgets to update a count fails here within one run.
+2. `dup_key` is total (never NULL) and injective: one row per artist and title. `uid` is unique.
+3. No `files` or `playlist_tracks` row points at a track that does not exist (no orphans).
+4. A playlist id is never readable as a number (`sp-`, `wnl-`, `ai-`); `Number(id)` is NaN.
+5. Values the player and the mixer read are in range: BPM in 40..300 when set, `key_scale` is
+   `major` or `minor` when set, no listen dated in the future, no track twice in one playlist,
+   at most one owned file per track.
+6. An owned track has a duration. One known exception is listed in `bin/props.mjs` with its
+   file; any new one fails the suite.
+
+Behaviour (HTTP, same API the interface uses):
+
+7. Every endpoint answers — under five seconds, below 500 — for empty, negative and garbage
+   parameters. A handler that throws must answer, not leave the request hanging.
+8. Search fails closed: every row returned contains the needle.
+9. `recommend` never returns children's music unless `includeChildren=1`, and never returns
+   what played inside the window.
+10. `discover` keeps its contract: `recent` is owned, `deeper` is unheard, `unplaylisted` has
+    no playlist, and none of it comes from a Kids playlist.
+11. Liking is idempotent; a liked track appears once.
+12. Deleting a track takes its `track_stats` row and its playlist entries with it.
+
+Interface (phone viewport):
+
+13. The filter is the first control on Library, Playlists, Search and A&R, and is the same
+    width and height on all four.
+14. The view switch is the last control before the rows, right-aligned, on every page that
+    has one.
+15. A playlist row and a track row are the same row: 46px cover, 14.5px title, equal height.
+16. Nothing scrolls sideways on any tab at 390px.
+17. Kids mode: every visible control is at least 44px tall (its own box or its hit area), and
+    no adult chrome is visible.
+
 ## Rules that must not be broken
 
 - Spotify is metadata only. There is no playback path through Spotify and none may be added.
