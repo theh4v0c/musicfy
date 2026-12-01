@@ -214,6 +214,31 @@ test('deleting a track removes its stats row and playlist entries', { skip }, as
   after.close();
 });
 
+test('every row the interface renders carries the fields it reads', { skip }, async () => {
+  // the greeting once sent bare tracks and "Play this hour" played nothing, because the
+  // player needs owned/streamable/rung to decide a row is playable at all
+  const CLIENT = ['id', 'title', 'artist', 'album', 'duration', 'bpm', 'key', 'key_scale',
+    'genre_family', 'has_art', 'owned', 'streamable'];
+  const check = (row, where) => {
+    for (const k of CLIENT) assert.ok(k in row, `${where}: row is missing ${k}`);
+  };
+  const list = (await get(core.base, '/api/tracks')).body;
+  const rows = Array.isArray(list) ? list : list.tracks;
+  assert.ok(rows.length, 'library rows');
+  check(rows[0], '/api/tracks');
+
+  const found = (await get(core.base, '/api/search?q=love')).body.tracks;
+  if (found.length) check(found[0], '/api/search');
+
+  const g = (await get(core.base, '/api/greeting')).body;
+  for (const t of ((g.action && g.action.tracks) || [])) check(t, 'greeting.action');
+  const pl = (await get(core.base, '/api/playlists')).body[0];
+  if (pl) {
+    const detail = (await get(core.base, `/api/playlists/${encodeURIComponent(pl.id)}`)).body;
+    if (Array.isArray(detail) && detail.length) check(detail[0], 'playlist detail');
+  }
+});
+
 test('a playlist filter never returns a name it does not contain', { skip }, async () => {
   const rows = (await get(core.base, '/api/playlists')).body;
   const needle = 'amb';
