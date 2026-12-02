@@ -47,7 +47,7 @@ function analyseBatch(items) {
   });
 }
 
-async function run(db, { limit = 50, workers = 2, batch = 4, scope = 'never' } = {}) {
+async function run(db, { limit = 50, workers = 2, batch = 4, scope = 'never', ids = null } = {}) {
   ensureColumns(db);
   // a missing interpreter is a configuration error, not a slow analysis: say so once
   // instead of returning zeroes that make the retry loop run forever
@@ -58,8 +58,14 @@ async function run(db, { limit = 50, workers = 2, batch = 4, scope = 'never' } =
   const where = scope === 'outdated'
     ? `t.analyzed_at IS NOT NULL AND COALESCE(t.analysis_version,0) < ${ANALYSIS_VERSION}`
     : 't.analyzed_at IS NULL';
-  const files = db.prepare(`SELECT t.id, f.path FROM tracks t JOIN files f ON f.track_id=t.id AND f.tier='owned'
-    WHERE ${where} ORDER BY t.id LIMIT ?`).all(limit);
+  // an explicit list wins: "analyse these tracks" from a selection or a playlist must not
+  // wait behind the rest of the library
+  const wanted = Array.isArray(ids) ? ids.map(Number).filter(Number.isInteger).slice(0, 500) : [];
+  const files = wanted.length
+    ? db.prepare(`SELECT t.id, f.path FROM tracks t JOIN files f ON f.track_id=t.id AND f.tier='owned'
+        WHERE t.id IN (${wanted.map(() => '?').join(',')}) ORDER BY t.id LIMIT ?`).all(...wanted, limit)
+    : db.prepare(`SELECT t.id, f.path FROM tracks t JOIN files f ON f.track_id=t.id AND f.tier='owned'
+        WHERE ${where} ORDER BY t.id LIMIT ?`).all(limit);
   if (!files.length) return { analysed: 0, remaining: 0 };
 
   running.startedAt = running.startedAt || Date.now();

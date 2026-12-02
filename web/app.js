@@ -1075,6 +1075,7 @@ function openPlaylistMenu(p, x, y) {
   m.innerHTML = `<div class="ctx-title"><span class="ctx-name">${esc(p.name)}</span></div>
     <button data-act="pl-play">Play</button>
     <button data-act="pl-queue">${tr('Add to queue')}</button>
+    <button data-act="pl-analyze">${tr('Analyze BPM & key')}</button>
     ${p.source === 'spotify' ? '<button data-act="pl-sync">Sync with Spotify</button>' : ''}
     <button data-act="pl-kids">${p.kids ? tr('Remove from Kids Mode') : tr('Use in Kids Mode')}</button>
     <button data-act="pl-upload">Upload tracks</button>
@@ -1119,6 +1120,14 @@ function openPlaylistMenu(p, x, y) {
     }
     closeCtx(true); m.onclick = null;
     if (act === 'pl-play') { playPlaylist(p.id); return; }
+    if (act === 'pl-analyze') {
+      try {
+        const rows = await api(`/api/playlists/${encodeURIComponent(p.id)}`);
+        const ids = rows.map((t) => t.id).filter(Boolean);
+        await analyzeIds(ids);
+      } catch (e) { toast(`Could not analyse: ${e.message || e}`, 5000); }
+      return;
+    }
     if (act === 'pl-queue') {
       try {
         const rows = await api(`/api/playlists/${encodeURIComponent(p.id)}`);
@@ -6020,12 +6029,14 @@ function renderSelectionBar() {
   bar.innerHTML = `<span class="selcount" id="selcount">${n} selected</span>
     <button class="btn btn-primary" id="sel-create">New playlist</button>
     <button class="btn btn-ghost" id="sel-add">Add to playlist</button>
+    <button class="btn btn-ghost" id="sel-analyze">Analyze</button>
     <button class="btn btn-ghost" id="sel-edit">Edit album</button>
     <button class="btn btn-ghost" id="sel-delete">Delete</button>
     <button class="btn btn-ghost" id="sel-clear">Clear</button>`;
   host.appendChild(bar);
   bar.querySelector('#sel-create').onclick = selCreatePlaylist;
   bar.querySelector('#sel-add').onclick = selAddToPlaylist;
+  bar.querySelector('#sel-analyze').onclick = () => analyzeIds([...state.selectedIds]);
   bar.querySelector('#sel-edit').onclick = openBulkEdit;
   bar.querySelector('#sel-delete').onclick = () => deleteTracks([...state.selectedIds]);
   bar.querySelector('#sel-clear').onclick = clearSelection;
@@ -6063,6 +6074,23 @@ function openBulkEdit(idsArg, afterSave) {
       return null;
     },
   });
+}
+
+/* Analyse a set of tracks. The server starts a pass and answers at once, so the button
+ * never waits for minutes of ffmpeg and essentia. */
+async function analyzeIds(ids, button) {
+  const list = (ids || []).map(Number).filter(Boolean).slice(0, 500);
+  if (!list.length) return;
+  if (button) { button.disabled = true; button.textContent = tr('Analyzing…'); }
+  try {
+    const r = await api('/api/analyze/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: list }) });
+    const n = Number(r.asked || list.length);
+    toast(`${n} ${tr(n === 1 ? 'track queued for analysis' : 'tracks queued for analysis')}`, 5000);
+  } catch (e) {
+    toast(`Could not queue analysis: ${e.message || e}`, 6000);
+  } finally {
+    if (button) { button.disabled = false; button.textContent = tr('Analyze'); }
+  }
 }
 
 async function selCreatePlaylist() {

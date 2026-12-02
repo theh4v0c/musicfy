@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.62 — 2026-12-01
+
+- **Rails scroll sideways only.** `overflow-x: auto` also turns on the vertical axis, so a
+  diagonal swipe inside a card rail moved it a few pixels down and then chained the gesture
+  to the page. The rails have `overflow-y: hidden` and contain their own overscroll; measured
+  `scrollHeight == clientHeight` on the home rails. Property: a rail may not have a vertical
+  axis.
+- **Batch analysis.** A selection carries **Analyze** next to Edit album, a playlist's ⋯ menu
+  carries **Analyze BPM & key**, and `POST /api/analyze/tracks { ids }` answers 202 at once
+  and runs the pass in the background (the status endpoint already drives the meter).
+  Property: three ids must be accepted in one request.
+- **A downloaded track is named after the artist and the song.** yt-dlp hands over a video
+  title and an uploader; the old path wrote both straight into the library, so titles read
+  "Artist - Song (Official Video)" and the artist — and the album — could be an account name.
+  One rule now decides (`core/meta.js`): a channel that states the artist wins ("X - Topic",
+  "XVEVO"), then an "Artist - Song" title is split, a real artist is kept, and a handle is
+  never promoted to artist (an empty artist is honest and repairable). The file is renamed
+  `Artist - Title.ext`, which is what rekordbox and a CDJ display, and the album field is no
+  longer the artist field. Five unit assertions cover the exact shapes that were reported.
+
 ## 0.8.61 — 2026-12-01
 
 - **"More from artists you play" is no longer one artist five times.** The query returned the

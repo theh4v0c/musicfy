@@ -1,0 +1,99 @@
+'use strict';
+/* What a track is called after it arrives from a web source.
+ *
+ * yt-dlp gives us a video title and an uploader. The uploader is often a username
+ * ("music4life2009"), and the title is often "Artist - Song (Official Video)". Writing both
+ * straight into the library produced exactly what the owner reported: artist and song
+ * together in the title field, and a random username in the artist (and album) field.
+ *
+ * One function decides, in order of confidence:
+ *   1. a channel that says it is the artist ("X - Topic", "XVEVO") wins;
+ *   2. a title that reads "Artist - Song" is split, when the artist is missing or looks like
+ *      a username;
+ *   3. a real-looking artist field is kept, and only the title is cleaned.
+ * A username is never promoted to artist: an empty artist is honest and repairable, a wrong
+ * one is not.
+ */
+
+const NOISE = [
+  /\((?:official\s*(?:music\s*|lyric\s*)?(?:video|audio)|lyrics?|lyric\s*video|visuali[sz]er|audio|hd|hq|4k|8k|mv|m\/v|explicit|clean|remastered\s*\d{4})\)/gi,
+  /\[(?:official\s*(?:music\s*)?(?:video|audio)|lyrics?|lyric\s*video|visuali[sz]er|audio|hd|hq|4k|8k|mv|m\/v|explicit|clean)\]/gi,
+  /\b(?:official\s*(?:music\s*)?video|official\s*audio|lyric\s*video|visuali[sz]er)\b/gi,
+];
+
+const fold = (v) => String(v || '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+function cleanText(s) {
+  let v = String(s || '');
+  for (const re of NOISE) v = v.replace(re, ' ');
+  v = v.replace(/\s*[-–—]\s*$/, '').replace(/^\s*[-–—]\s*/, '');
+  v = v.replace(/\s{2,}/g, ' ').replace(/\s*([,;])\s*/g, '$1 ').trim();
+  return v;
+}
+
+/* "Artist - Song", "Artist – Song", "Artist — Song". Not "Song - Radio Edit": when the whole
+ * right side is a version marker there is no artist to split off. */
+const VERSION_ONLY = /^(?:radio\s*edit|extended(?:\s*mix)?|original(?:\s*mix)?|instrumental|acapella|a\s?cappella|remix(?:\s*\d{4})?|mix|edit|version|live|remaster(?:ed)?(?:\s*\d{4})?|mono|stereo|demo|club\s*mix|dub(?:\s*mix)?)$/i;
+function splitArtistTitle(title) {
+  const m = String(title || '').match(/^(.{2,80}?)\s+[-–—]\s+(.{2,})$/);
+  if (!m) return null;
+  const left = m[1].trim();
+  const right = m[2].trim();
+  if (!left || !right) return null;
+  if (VERSION_ONLY.test(right)) return null;
+  return [left, right];
+}
+
+/* An artist field that is really an account name. A real name almost always has a space or
+ * is a capitalised single word; a handle has digits, underscores, dots, or is all lowercase. */
+function looksLikeHandle(s) {
+  const v = String(s || '').trim();
+  if (!v) return false;
+  if (/\s/.test(v)) return false;
+  if (/^[A-Z][a-z]+$/.test(v)) return false;         // "Raxon", "Burial"
+  if (/^[A-Z][A-Za-z]+$/.test(v) && v.length <= 20) return false;
+  return /[0-9_.]/.test(v) || /^[a-z]{4,}$/.test(v);
+}
+
+/* A channel that states it is the artist. */
+function channelArtist(channel) {
+  const v = String(channel || '').trim();
+  let m = v.match(/^(.+?)\s*-\s*Topic$/i);
+  if (m) return m[1].trim();
+  m = v.match(/^(.+?)VEVO$/i);
+  if (m) return m[1].trim();
+  return null;
+}
+
+function deriveMeta({ title, artist, uploader, channel } = {}) {
+  const rawTitle = String(title || '').trim();
+  const sourceArtist = String(artist || '').trim();
+  const uploaderName = String(uploader || channel || '').trim();
+  const byChannel = channelArtist(channel || uploaderName);
+
+  let name = sourceArtist && sourceArtist !== 'NA' ? sourceArtist : '';
+  if (byChannel) name = byChannel;
+  else if (!name) name = uploaderName;
+  if (looksLikeHandle(name)) name = byChannel || '';
+
+  const parts = splitArtistTitle(rawTitle);
+  let outTitle = rawTitle;
+  if (parts) {
+    const [left, right] = parts;
+    // the title already agrees with a real artist: keep the artist, drop the prefix
+    if (name && fold(name) === fold(left)) outTitle = right;
+    else if (!name || looksLikeHandle(name) || !fold(left).startsWith(fold(name))) {
+      name = left;
+      outTitle = right;
+    } else outTitle = right;
+  }
+
+  outTitle = cleanText(outTitle);
+  name = cleanText(name);
+  if (looksLikeHandle(name)) name = '';
+  return { title: outTitle || rawTitle, artist: name };
+}
+
+module.exports = { deriveMeta, splitArtistTitle, cleanText, looksLikeHandle, channelArtist };

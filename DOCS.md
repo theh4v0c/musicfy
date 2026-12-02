@@ -693,6 +693,8 @@ Library: `GET/POST /api/playlists`, `GET/PATCH/DELETE /api/playlists/:id`, `POST
 
 Discovery: `GET /api/search/ladder?q=`, `GET /api/ladder/stream/{youtube,soundcloud,generic}`, `GET /api/prewarm/:id`, `POST /api/ladder/download`, `GET /api/jobs/:id`, `GET /api/downloads`, `POST /api/downloads/:id/retry`, `POST /api/downloads/:id/cancel`, `POST /api/downloads/retry-failed`, `POST /api/downloads/cancel-all`, `POST /api/downloads/clear-failed`, `GET /api/health/rungs`.
 
+Analysis: `POST /api/analyze/run?limit=&workers=&mode=never|outdated`, `POST /api/analyze/tracks` with `{ ids: [...] }` or `{ playlist: "id" }` (answers 202 at once; the status endpoint drives the meter), `POST /api/analyze/track/:id`, `GET /api/analyze/status`.
+
 Maintenance: `POST /api/mirror/spotify`, `POST /api/playlists/:id/sync` (re-read a mirrored Spotify playlist and append what is new; never removes), `POST /api/mirror/track`, `POST /api/history/scan`, `POST /api/history/materialize`, `POST /api/maintenance/repair`, `GET /api/maintenance/duplicates`, `POST /api/maintenance/dedupe`, `POST /api/maintenance/dedupe-files`, `POST /api/tracks/:id/unlock`, `POST /api/covers/fill`, `GET/POST /api/settings`, `GET /api/llm/status`, `GET /api/llm/models`, `GET /api/update/status`, `POST /api/update`,  `GET/POST /api/soundcloud/token`, `GET /api/docs` (generated list), `GET /api/stats`.
 
 ## Web app notes

@@ -20,6 +20,7 @@ const analyser = require('./analyze');
 const queryEngine = require('./query');
 const llm = require('./llm');
 const { ringPick } = require('./greeting');
+const { deriveMeta } = require('./meta');
 const release = require('./release');
 const { fold, foldLower } = require('./text');
 const storefront = require('./storefront');
@@ -1967,6 +1968,15 @@ function startLadderDownload(jobId, b, onDone) {
       try {
       let dur = null, br = null, t = b.title || name, a = b.artist || '';
       try { const f = JSON.parse(stdout).format; dur = Number(f.duration); br = Number(f.bit_rate); t = f.tags?.title || t; a = f.tags?.artist || a; } catch {}
+      // the same rule the picker used: a channel that names the artist wins, then an
+      // "Artist - Song" title, and a handle is never promoted to artist
+      const derived = deriveMeta({ title: t, artist: a, uploader: b.uploader || '', channel: b.channel || '' });
+      t = derived.title;
+      a = derived.artist;
+      // the file carries the name rekordbox and a CDJ show, not the video's title
+      const extGuess = (name.split('.').pop() || 'mp3').toLowerCase();
+      const cleanName = `${a} - ${t}`.replace(/[/\\:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 140).trim();
+      if (cleanName) name = `${cleanName}.${extGuess}`;
       let dest = path.join(OWNED, 'web', name.replace(/[/\\]/g, '_'));
       let tid = b.trackId;
       if (!tid) {
@@ -1980,7 +1990,8 @@ function startLadderDownload(jobId, b, onDone) {
         }
       }
       const ext = (name.split('.').pop() || 'mp3').toLowerCase();
-      tid = tid || upsertTrack({ title: t, artist: a, album: b.artist || 'Web', duration: dur, format: ext });
+      // the album used to be the artist field, which put an uploader name in it
+      tid = tid || upsertTrack({ title: t, artist: a, album: b.album || 'Web', duration: dur, format: ext });
       // Two sources can carry the same file name: never overwrite another track's audio.
       // A file with no row is an orphan from a rejected or interrupted job, and renaming
       // over it silently destroyed the track that owned the name.
@@ -4586,6 +4597,30 @@ const server = http.createServer(async (req, res) => {
       const scope = u.searchParams.get('mode') === 'outdated' ? 'outdated' : 'never';
       analyser.run(db, { limit, workers, scope }).then((r) => console.log('[analyze]', JSON.stringify(r))).catch((e) => console.error('[analyze]', e.message));
       return json(res, 202, { started: true, limit, workers, scope, status: analyser.status(db) });
+    }
+    // analyse an explicit set: a selection in the library, or one playlist
+    if (u.pathname === '/api/analyze/tracks' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { body += c; if (body.length > 1e6) req.destroy(); });
+      onEnd(req, res, async () => {
+        let b = {};
+        try { b = JSON.parse(body || '{}'); } catch {}
+        let ids = Array.isArray(b.ids) ? b.ids : String(b.ids || u.searchParams.get('ids') || '').split(',');
+        ids = ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
+        if (!ids.length) {
+          if (b.playlist) {
+            ids = db.prepare('SELECT track_id FROM playlist_tracks WHERE playlist_id=?').all(String(b.playlist)).map((r) => r.track_id).slice(0, 500);
+          }
+        }
+        if (!ids.length) return json(res, 400, { error: 'send { ids: [...] } or { playlist: "id" }' });
+        // never hold the request for minutes: start the pass and let the status endpoint
+        // drive the meter, the same contract /api/analyze/run has
+        analyser.run(db, { ids, limit: ids.length, workers: 2 })
+          .then((r) => console.log('[analyze]', JSON.stringify(r)))
+          .catch((e) => console.error('[analyze]', e.message));
+        return json(res, 202, { started: true, asked: ids.length, status: analyser.status(db) });
+      });
+      return;
     }
     if (u.pathname === '/api/analyze/status') {
       return json(res, 200, analyser.status(db));

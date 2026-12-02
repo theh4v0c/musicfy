@@ -398,6 +398,36 @@ test('the library opens on the newest download and keeps the order you pick', { 
   } finally { await ctx.close(); }
 });
 
+test('a rail scrolls sideways only', { skip }, async () => {
+  // overflow-x:auto also switches on the vertical axis, so a diagonal swipe moved the rail
+  // a few pixels down and then chained the gesture to the page
+  await phone(async (page) => {
+    await go(page, 'home');
+    await page.waitForTimeout(1200);
+    const rails = await page.evaluate(() => [...document.querySelectorAll('.row-scroller')].map((r) => ({
+      oy: getComputedStyle(r).overflowY,
+      scrollH: r.scrollHeight, clientH: r.clientHeight,
+    })));
+    assert.ok(rails.length > 0, 'the home screen has rails');
+    for (const r of rails) {
+      assert.equal(r.oy, 'hidden', 'the rail has a vertical axis');
+      assert.ok(r.scrollH <= r.clientH + 1, `rail content is ${r.scrollH}px in a ${r.clientH}px box`);
+    }
+  });
+});
+
+test('a selection can be analysed in one request', { skip }, async () => {
+  const tracks = await (await fetch(`${core.base}/api/tracks`)).json();
+  const ids = tracks.slice(0, 3).map((t) => t.id);
+  const r = await fetch(`${core.base}/api/analyze/tracks`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }),
+  });
+  assert.equal(r.status, 202, `analysing three tracks answered ${r.status}`);
+  const body = await r.json();
+  assert.equal(body.started, true);
+  assert.equal(body.asked, 3);
+});
+
 test('kids mode never shows the icon rail', { skip }, async () => {
   // a session that had the sidebar collapsed opened Kids on a 68px rail: two thumbnails and
   // "53 / songs / · 3 / lists" in a column

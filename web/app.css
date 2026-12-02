@@ -329,7 +329,12 @@ main.main { grid-area: main; display: flex; flex-direction: column; overflow: hi
 .pgrid.compact .pcard-play svg { width: 11px; height: 11px; }
 .pcard:hover .pcard-play, .pcard:focus-within .pcard-play { opacity: 1; transform: none; }
 
-.row-scroller { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+/* A rail scrolls sideways only. `overflow-x: auto` alone also turns on the vertical axis, so
+   a diagonal swipe moved the rail a few pixels down; and without overscroll-behavior the
+   gesture chained to the page when the rail reached its end. */
+.row-scroller { display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; padding-bottom: 6px;
+  scrollbar-width: none; overscroll-behavior-x: contain; }
+.row-scroller::-webkit-scrollbar { display: none; }
 .row-scroller::-webkit-scrollbar { display: none; }
 /* fixed width cards: long titles must truncate, never widen the card */
 .tcard { flex: 0 0 150px; width: 150px; min-width: 150px; max-width: 150px; position: relative; min-height: 0; }

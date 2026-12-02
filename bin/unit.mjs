@@ -12,6 +12,7 @@ const L = require('../core/ladder.js');
 const F = require('../core/folder.js');
 const LLM = require('../core/llm.js');
 const GR = require('../core/greeting.js');
+const META = require('../core/meta.js');
 
 const MINOR = { 1: 'G#', 2: 'D#', 3: 'A#', 4: 'F', 5: 'C', 6: 'G', 7: 'D', 8: 'A', 9: 'E', 10: 'B', 11: 'F#', 12: 'C#' };
 const MAJOR = { 1: 'B', 2: 'F#', 3: 'C#', 4: 'G#', 5: 'D#', 6: 'A#', 7: 'F', 8: 'C', 9: 'G', 10: 'D', 11: 'A', 12: 'E' };
@@ -599,4 +600,35 @@ test('the greeting skips a kind the library cannot offer', () => {
   const noHour = new Map([['stale', { kind: 'stale' }], ['stranger', { kind: 'stranger' }]]);
   assert.equal(GR.ringPick(noHour, 0).kind, 'stale');
   assert.equal(GR.ringPick(new Map(), 3), null);
+});
+
+test('a downloaded track gets the artist and the song, not the video title and a handle', () => {
+  // what YouTube Music hands us: an uploader, and a title with everything in it
+  const a = META.deriveMeta({ title: 'Burial - Archangel (Official Video)', artist: 'music4life2009', uploader: 'music4life2009' });
+  assert.equal(a.title, 'Archangel');
+  assert.equal(a.artist, 'Burial');
+
+  // a label channel that states the artist
+  const b = META.deriveMeta({ title: 'Archangel', artist: 'Burial - Topic', channel: 'Burial - Topic' });
+  assert.equal(b.artist, 'Burial');
+  assert.equal(b.title, 'Archangel');
+
+  // VEVO
+  const c = META.deriveMeta({ title: 'Burial - Archangel', channel: 'BurialVEVO' });
+  assert.equal(c.artist, 'Burial');
+
+  // a real artist already known: the prefix is dropped, the artist kept
+  const d = META.deriveMeta({ title: 'Burial - Archangel', artist: 'Burial' });
+  assert.equal(d.artist, 'Burial');
+  assert.equal(d.title, 'Archangel');
+
+  // no split available, and the only artist is a handle: empty beats wrong
+  const e = META.deriveMeta({ title: 'Archangel', artist: 'xx_dark_xx99' });
+  assert.equal(e.artist, '');
+  assert.equal(e.title, 'Archangel');
+
+  // "Song - Radio Edit" is a version, not an artist
+  const f = META.deriveMeta({ title: 'Archangel - Radio Edit', artist: '' });
+  assert.equal(f.artist, '');
+  assert.equal(f.title, 'Archangel - Radio Edit');
 });
