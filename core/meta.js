@@ -96,4 +96,45 @@ function deriveMeta({ title, artist, uploader, channel } = {}) {
   return { title: outTitle || rawTitle, artist: name };
 }
 
-module.exports = { deriveMeta, splitArtistTitle, cleanText, looksLikeHandle, channelArtist };
+/* Pick the candidate that is actually this recording, from a search listing.
+ *
+ * The downloader's own "first result" is how a same-title video by another artist became
+ * a track's audio: the title matched, nothing else was checked. Rules, cheapest first:
+ *   - the track title must appear in the candidate title;
+ *   - the artist must appear in the title or the channel, unless the channel is the label
+ *     ("X - Topic", "XVEVO");
+ *   - the length must be within 2% (or 3s) of the length the library knows;
+ *   - a version marker the track did not ask for (cover, karaoke, sped up, live) is out.
+ * Returns null when nothing qualifies; a track without audio beats a track with the wrong
+ * audio, because the wrong one is invisible once it is in the library.
+ */
+const BAD_VERSION = /\b(?:cover|karaoke|instrumental|tribute|reaction|sped\s*up|slowed|nightcore|8d|bass\s*boosted|chipmunk|tiktok\s*version|lyrics?)\b/i;
+
+function chooseSource(cands, { title, artist, duration } = {}) {
+  const wantTitle = fold(title);
+  if (!wantTitle) return null;
+  const artists = String(artist || '').split(/\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b|\/)\s*/i)
+    .map((a) => fold(a)).filter((a) => a.length > 1);
+  const asked = String(title || '').toLowerCase();
+  const expected = Number(duration) || 0;
+  const tol = expected ? Math.max(3, expected * 0.02) : Infinity;
+  const scored = [];
+  for (const c of cands || []) {
+    const t = String(c.title || '');
+    const tf = fold(t);
+    if (!tf.includes(wantTitle)) continue;
+    const hay = fold(`${t} ${c.artist || ''} ${c.channel || ''} ${c.uploader || ''}`);
+    const official = /-\s*topic$/i.test(String(c.channel || '').trim()) || /vevo$/i.test(String(c.channel || '').trim());
+    const artistHit = artists.some((a) => hay.includes(a));
+    if (artists.length && !artistHit && !official) continue;
+    const d = Number(c.duration) || 0;
+    if (expected && d && Math.abs(d - expected) > tol) continue;
+    const noise = BAD_VERSION.test(t) && !BAD_VERSION.test(asked);
+    if (noise) continue;
+    scored.push({ c, official: official ? 1 : 0, delta: expected && d ? Math.abs(d - expected) : 999 });
+  }
+  scored.sort((a, b) => (b.official - a.official) || (a.delta - b.delta));
+  return scored.length ? scored[0].c : null;
+}
+
+module.exports = { deriveMeta, splitArtistTitle, cleanText, looksLikeHandle, channelArtist, chooseSource };

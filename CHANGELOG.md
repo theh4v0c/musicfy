@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.8.64 — 2026-12-01
+
+**A download is now this recording or nothing.**
+
+- Reported: "Galopa" by Sam i, Baby Tate, Mc Rd kept arriving as the wrong audio. Measured:
+  the file is **145.16s** while the single is **149.71s**, and its spectrum against the
+  catalogue preview correlates at **0.47** (a different recording, not a different master).
+  The download path asked the downloader for "the first result" of a search and checked only
+  the length floor — so any same-title video by any uploader was accepted.
+- The search is listed first and one candidate is chosen by rule (`chooseSource`, seven
+  assertions): the title must match, the artist must appear in the title or channel unless the
+  channel is the label ("X - Topic", "XVEVO"), the length must be within **2% or 3 s** of the
+  catalogue, and an unrequested version marker (cover, karaoke, sped up, slowed, live,
+  instrumental) is refused. Nothing qualifies means **no audio** and a job message that names
+  the closest candidate, not a silent wrong track.
+- The post-download gate matches: a file 69 s longer or 4.7 s shorter than the catalogue is
+  rejected with "wrong length" instead of entering the library.
+
+For this track the search finds one plausible source, **219 s "Galopa (with Baby Tate and Mc
+Rd)" on Sam i's channel** — 69 s longer than the single, probably a video with an intro. The
+app will not guess: if that is the right audio, pick it from Search and download the source
+you choose.
+
 ## 0.8.63 — 2026-12-01
 
 **The A&R shelves said "Because you play DAVI" and were all funk. Two separate causes.**

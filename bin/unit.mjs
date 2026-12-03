@@ -642,3 +642,23 @@ test('a seed artist is the artist, not the closest name', () => {
   assert.equal(DZ.pickExactArtist([{ id: 1, name: 'Mc Davi' }], 'DAVI'), null);
   assert.equal(DZ.pickExactArtist([{ id: 4, name: 'Burial' }], 'burial').id, 4);
 });
+
+test('a download candidate must be this recording, not just this title', () => {
+  const track = { title: 'Galopa', artist: 'Sam i, Baby Tate, Mc Rd', duration: 149.71 };
+  const good = { id: 'a', title: 'Sam i, Baby Tate, Mc Rd - Galopa (Official Audio)', channel: 'Sam i - Topic', duration: 150 };
+  const otherArtist = { id: 'b', title: 'Galopa (Official Video)', channel: 'Funk do Momento', duration: 149 };
+  const wrongLength = { id: 'c', title: 'Sam i, Baby Tate, Mc Rd - Galopa', channel: 'Sam i', duration: 145 };
+  const spedUp = { id: 'd', title: 'Galopa (Sped Up)', channel: 'Sam i', duration: 128 };
+  const cover = { id: 'e', title: 'Galopa - cover', channel: 'Random', duration: 150 };
+
+  assert.equal(META.chooseSource([good, otherArtist], track).id, 'a');
+  // the reported failure: same title, another uploader
+  assert.equal(META.chooseSource([otherArtist], track), null);
+  // a same-title video 4.7s short of the single is not the single
+  assert.equal(META.chooseSource([wrongLength], track), null);
+  assert.equal(META.chooseSource([spedUp], track), null);
+  assert.equal(META.chooseSource([cover], track), null);
+  // no expected length: the title and the artist still have to agree
+  assert.equal(META.chooseSource([good], { title: 'Galopa', artist: 'Sam i' }).id, 'a');
+  assert.equal(META.chooseSource([otherArtist], { title: 'Galopa', artist: 'Sam i' }), null);
+});

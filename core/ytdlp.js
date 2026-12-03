@@ -162,9 +162,26 @@ function streamUrlFor(pageUrl, opts = {}) {
 }
 
 // audio-only download path (returns a filename in cache dir; caller manages)
+/* One search, resolved to a listing: the downloader's own first hit is not a choice. */
+function listSearch(source, timeout = 30000) {
+  return new Promise((resolve) => {
+    execFile(YTDLP, [
+      '--no-warnings', '--skip-download', '--flat-playlist',
+      '--print', '%(id)s\t%(title)s\t%(channel)s\t%(duration)s\t%(webpage_url)s',
+      source,
+    ], { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      const out = String(stdout || '').trim().split('\n').filter(Boolean).map((line) => {
+        const [id, title, channel, dur, url] = line.split('\t');
+        return { id, title, channel, duration: Number(dur) || null, url: url && url !== 'NA' ? url : (id ? `https://www.youtube.com/watch?v=${id}` : '') };
+      }).filter((c) => c.title && c.url);
+      resolve(out);
+    });
+  });
+}
+
 function downloadArgs(id, dest) {
   return ['--no-warnings', '-x', '--audio-format', 'mp3', '--audio-quality', '0',
     '-o', `${dest}/%(title)s.%(ext)s`, `https://www.youtube.com/watch?v=${id}`];
 }
 
-module.exports = { searchYoutube, searchYouTubeMusic, searchSoundcloud, streamUrl, streamUrlFor, downloadArgs, YTDLP };
+module.exports = { searchYoutube, searchYouTubeMusic, searchSoundcloud, streamUrl, streamUrlFor, downloadArgs, listSearch, YTDLP };

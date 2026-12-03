@@ -20,7 +20,7 @@ const analyser = require('./analyze');
 const queryEngine = require('./query');
 const llm = require('./llm');
 const { ringPick } = require('./greeting');
-const { deriveMeta } = require('./meta');
+const { deriveMeta, chooseSource } = require('./meta');
 const release = require('./release');
 const { fold, foldLower } = require('./text');
 const storefront = require('./storefront');
@@ -2035,6 +2035,17 @@ function startLadderDownload(jobId, b, onDone) {
         try { fs.rmSync(dest, { force: true }); } catch {}
         return finish('unavailable', `truncated audio: ${Math.round(dur)}s of ${Math.round(declared)}s`);
       }
+      // A 145s video for a 149.7s single: the old rule only rejected clips under 60% and
+      // sets over the ceiling, so any same-title recording of roughly the right length was
+      // accepted. When the catalogue knows the length, 2% (or 3s) is the whole tolerance.
+      if (declared && dur) {
+        const tol = Math.max(3, declared * 0.02);
+        if (Math.abs(dur - declared) > tol) {
+          try { fs.rmSync(dest, { force: true }); } catch {}
+          if (!b.retried) return retryBySearch(`wrong length: ${Math.round(dur)}s, catalogue says ${Math.round(declared)}s`);
+          return finish('unavailable', `wrong length: ${Math.round(dur)}s, catalogue says ${Math.round(declared)}s`);
+        }
+      }
       // The floor had no ceiling: a 3 hour DJ set was a valid "version" of a 4 minute track.
       if (durationTooLong(declared, dur)) {
         if (!b.retried) return retryBySearch(`too long: ${Math.round(dur)}s of ${Math.round(declared)}s, retrying by search`);
@@ -2168,7 +2179,7 @@ function startLadderDownload(jobId, b, onDone) {
           // find anything; the failure then reported the stale YouTube error.
           const base = [b.artist, b.title].filter(Boolean).join(' ').trim();
           let sawBotCheck = false;
-          const tryQuery = (source, next) => {
+          const downloadQuery = (source, next) => {
             lastYtError = '';
             const retry = spawn(paths.YTDLP, [
               '--no-warnings', '--newline', ...audioArgs(), ...netArgs(), ...cookieArgs(),
@@ -2194,6 +2205,25 @@ function startLadderDownload(jobId, b, onDone) {
           };
           // SoundCloud first: it answers a server address that YouTube wants a login for,
           // and its search handles the accented titles. YouTube is the last attempt.
+          // a search string is resolved to one candidate before anything is downloaded:
+          // "first result" is how a same-title video by another artist became this track
+          const tryQuery = (source, next) => {
+            lastYtError = '';
+            if (!/^(?:yt|sc)search\d*:/i.test(source)) return downloadQuery(source, next);
+            ytdlp.listSearch(source).then((list) => {
+              const chosen = chooseSource(list, b);
+              if (!chosen) {
+                // say what was found, so "no source" is actionable instead of mysterious
+                const want = String(b.title || '').toLowerCase();
+                const near = (list || []).find((c) => String(c.title || '').toLowerCase().includes(want)) || (list || [])[0];
+                if (near) {
+                  lastYtError = `closest was ${Math.round(Number(near.duration) || 0)}s "${String(near.title).slice(0, 60)}" by ${near.channel || '?'}`;
+                }
+                return next();
+              }
+              downloadQuery(chosen.url || chosen.id, next);
+            }).catch(() => next());
+          };
           const plan = searchPlan(b.artist, b.title);
           const step = (i) => {
             if (i < plan.length) return tryQuery(plan[i], () => step(i + 1));
