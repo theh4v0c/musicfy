@@ -5541,7 +5541,8 @@ const server = http.createServer(async (req, res) => {
       // One prolific artist used to fill the whole rail (five Meshu ggah covers in a row),
       // so the rows are ranked per artist and the rail takes the first two of each, ordered
       // by rank: one pick from every artist before anyone gets a second.
-      const deeper = db.prepare(`SELECT * FROM (
+      const avoidDeep = tasteAvoid();
+      const deeperRaw = db.prepare(`SELECT * FROM (
           SELECT t.id, t.title, t.artist, t.album, t.year, t.genre, t.genre_family, t.duration,
             t.bpm, t.key, t.key_scale, t.loudness, t.has_art, t.format, t.track_no, t.added_at,
             t.updated_at, t.meta_locked, 1 AS owned, f.bitrate, r.rung, r.quality,
@@ -5558,6 +5559,7 @@ const server = http.createServer(async (req, res) => {
             AND COALESCE(s.plays,0) = 0
         ) WHERE rn <= 2
         ORDER BY rn ASC, fresh DESC, id DESC LIMIT 24`).all();
+      const deeper = avoidDeep.length ? deeperRaw.filter((t) => !exclude.matches(avoidDeep, t)) : deeperRaw;
       // owned but in no playlist: the part of the library you have not filed anywhere
       const unplaylisted = db.prepare(`${sel} WHERE ${owned}
         AND COALESCE(s.npl,0) = 0
@@ -5579,6 +5581,15 @@ const server = http.createServer(async (req, res) => {
         seeds = db.prepare(`SELECT artist, COUNT(*) n FROM tracks WHERE artist IS NOT NULL AND artist != ''
           GROUP BY artist ORDER BY n DESC LIMIT 12`).all();
       }
+      // "keep out of picks" applies here too: this rail had no idea the field existed, so a
+      // shelf could be made entirely of the genre the owner asked not to be shown
+      const avoidNow = tasteAvoid();
+      if (avoidNow.length) {
+        const fam = db.prepare(`SELECT lower(artist) a, MAX(genre) g, MAX(genre_family) f FROM tracks
+          WHERE artist IS NOT NULL AND artist != '' GROUP BY lower(artist)`).all();
+        const byArtist = new Map(fam.map((r) => [String(r.a).trim(), r]));
+        seeds = seeds.filter((x) => !exclude.matches(avoidNow, { artist: x.artist, ...(byArtist.get(String(x.artist).toLowerCase().trim()) || {}) }));
+      }
       // rotate which of your top artists seeds the shelves so results are not frozen
       for (let i = seeds.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [seeds[i], seeds[j]] = [seeds[j], seeds[i]]; }
       seeds = seeds.slice(0, 2);
@@ -5597,11 +5608,13 @@ const server = http.createServer(async (req, res) => {
         for (const r of relList.slice(0, 5)) {
           const rn = String(r.name || '').toLowerCase().trim();
           if (!rn || libArtists.has(rn)) continue; // already in your library: skip
+          if (avoidNow.length && exclude.matches(avoidNow, { artist: r.name })) continue;
           const top = await deezer.artistTop(r.id, 2);
           for (const t of (top.data || [])) {
             if (!t.title || !t.artist) continue;
             const k = normKey(t.artist.name, t.title);
             if (inLib.has(k) || seen.has(k)) continue;
+            if (avoidNow.length && exclude.matches(avoidNow, { artist: t.artist.name, album: (t.album && t.album.title) || '', title: t.title })) continue;
             seen.add(k);
             out.push({ title: t.title, artist: t.artist.name, album: (t.album && t.album.title) || '', duration: t.duration || null, preview: t.preview || null, cover: (t.album && t.album.cover_medium) || null });
             if (out.length >= 12) break;
@@ -6630,10 +6643,15 @@ async function greetingPayload(res) {
         LEFT JOIN resolutions r ON r.track_id=t.id`;
       const trackRows = (ids) => ids.map((id) => db.prepare(`${trackSel} WHERE t.id=?`).get(id)).filter(Boolean);
 
+      const avoidNow = tasteAvoid();
       const atThisHour = new Map();
-      for (const r of db.prepare(`SELECT l.played_at ts, t.id, t.title, t.artist, t.album FROM listens l JOIN tracks t ON t.id=l.track_id
+      for (const r of db.prepare(`SELECT l.played_at ts, t.id, t.title, t.artist, t.album, t.genre, t.genre_family
+        FROM listens l JOIN tracks t ON t.id=l.track_id
         WHERE l.played_at >= ? ${child}`).all(nowTs - 180 * 86400)) {
-        if (localHour(r.ts) === hour) atThisHour.set(r.id, r);
+        if (localHour(r.ts) !== hour) continue;
+        // what you asked to keep out of picks is not a fact the mast should lead with
+        if (avoidNow.length && exclude.matches(avoidNow, r)) continue;
+        atThisHour.set(r.id, r);
       }
       // the artists this listener actually plays at this hour, most played first. The fact
       // used to name the first row of an unordered map, which is why it said the same name

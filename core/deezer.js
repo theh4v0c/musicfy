@@ -112,15 +112,23 @@ async function searchAlbums(q, limit = 12) {
 }
 
 // best Deezer artist for a name, then their related artists and top tracks
+/* The name must be the name. Similarity matching turned "DAVI" (the electronic producer)
+ * into "Mc Davi" (Brazilian funk), and every shelf downstream was funk: the seed was the
+ * wrong artist. An exact normalised match, or nothing — a missing shelf is better than a
+ * shelf by someone else. */
+function pickExactArtist(items, name) {
+  const want = norm(name);
+  if (!want) return null;
+  for (const it of items || []) if (norm(it.name) === want) return { id: it.id, name: it.name };
+  return null;
+}
+
 async function artistSearch(name) {
   const key = 'artist:' + norm(name);
   if (cache.has(key)) return cache.get(key);
   await throttle();
-  const data = await getJson(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=4`).catch(() => null);
-  const items = (data && data.data) || [];
-  let best = null;
-  for (const it of items) { const s = similarity(it.name, name); if (!best || s > best.s) best = { s, id: it.id, name: it.name }; }
-  const out = best && best.s >= 0.5 ? best : null;
+  const data = await getJson(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=10`).catch(() => null);
+  const out = pickExactArtist((data && data.data) || [], name);
   cache.set(key, out);
   return out;
 }
@@ -169,4 +177,4 @@ async function albumTracklist(name, artist) {
   return out;
 }
 
-module.exports = { canon, search, searchAlbums, albumTracklist, artistSearch, relatedArtists, artistTop };
+module.exports = { canon, search, searchAlbums, albumTracklist, artistSearch, pickExactArtist, relatedArtists, artistTop };

@@ -13,6 +13,7 @@ const F = require('../core/folder.js');
 const LLM = require('../core/llm.js');
 const GR = require('../core/greeting.js');
 const META = require('../core/meta.js');
+const DZ = require('../core/deezer.js');
 
 const MINOR = { 1: 'G#', 2: 'D#', 3: 'A#', 4: 'F', 5: 'C', 6: 'G', 7: 'D', 8: 'A', 9: 'E', 10: 'B', 11: 'F#', 12: 'C#' };
 const MAJOR = { 1: 'B', 2: 'F#', 3: 'C#', 4: 'G#', 5: 'D#', 6: 'A#', 7: 'F', 8: 'C', 9: 'G', 10: 'D', 11: 'A', 12: 'E' };
@@ -631,4 +632,13 @@ test('a downloaded track gets the artist and the song, not the video title and a
   const f = META.deriveMeta({ title: 'Archangel - Radio Edit', artist: '' });
   assert.equal(f.artist, '');
   assert.equal(f.title, 'Archangel - Radio Edit');
+});
+
+test('a seed artist is the artist, not the closest name', () => {
+  // the bug: "DAVI" (electronic) matched "Mc Davi" (Brazilian funk) and every outside shelf
+  // was funk, even though funk was never played by the person asking
+  const items = [{ id: 1, name: 'Mc Davi' }, { id: 2, name: 'Davide' }, { id: 3, name: 'DAVI' }];
+  assert.equal(DZ.pickExactArtist(items, 'DAVI').id, 3);
+  assert.equal(DZ.pickExactArtist([{ id: 1, name: 'Mc Davi' }], 'DAVI'), null);
+  assert.equal(DZ.pickExactArtist([{ id: 4, name: 'Burial' }], 'burial').id, 4);
 });

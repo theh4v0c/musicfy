@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.63 — 2026-12-01
+
+**The A&R shelves said "Because you play DAVI" and were all funk. Two separate causes.**
+
+- **The seed was the wrong artist.** `artistSearch` took the best fuzzy match, and "DAVI" (the
+  electronic producer, 4 tracks in the library) matched **"Mc Davi"**, a Brazilian funk MC.
+  Every related artist and every track under that shelf came from him. An artist search now
+  requires an exact normalised name match; no match means no shelf for that seed. Unit-tested
+  with the exact failing pair.
+- **The outside shelves never read "keep out of picks".** `/api/discover/outside` had no
+  reference to `taste_avoid` at all: seeds, related artists and songs are filtered now. The
+  same list also filters the mast's "this hour" artist and the "More from artists you play"
+  rail, which had the same hole. When every seed is excluded the shelf is empty, which is the
+  honest answer.
+- One thing to say plainly: the saved exclusions on this library are
+  `pop, reggaeton, latin, emo, EDM` — **funk is not in the file**. If it was typed and not
+  saved, this release would have filtered seeds and songs matching it, but it would not have
+  fixed the shelf on its own: "Mc Davi" tracks carry no metadata that says funk. The wrong
+  seed was the reason.
+
 ## 0.8.62 — 2026-12-01
 
 - **Rails scroll sideways only.** `overflow-x: auto` also turns on the vertical axis, so a
