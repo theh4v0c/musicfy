@@ -195,6 +195,9 @@ tracks may require signing in to the source — see *YouTube requires a login* i
 - **Mood and style crates**: local-first selection scored by your plays, likes and
   playlists, with presets for dance, house, techno, indie dance, downtempo and Burning
   Man, plus a reference artist ("like Burial").
+- **A queue you can drive from another device.** Clear what is waiting and keep playing; a
+  list that ends continues with similar tracks. Any device that opens the app can press
+  previous/play/pause/next on the one that is playing, and choose what plays there.
 - **Offline** playback on a phone through a service worker, once served over HTTPS.
 - **English and Portuguese (Brazil)** interface, chosen in Settings or from the browser.
   Track, artist and album names are never translated.

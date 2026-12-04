@@ -442,8 +442,8 @@ $('ctx').addEventListener('click', async (e) => {
   if (!act || !ctxTarget) return;
   const t = ctxTarget; closeCtx();
   if (act === 'play') playList([t], 0);
-  if (act === 'next') { state.queue.splice(state.qi + 1, 0, t); toast('Playing next'); }
-  if (act === 'queue') { state.queue.push(t); toast('Added to queue'); }
+  if (act === 'next') { if (!remoteQueue(t, 'queue-next')) { state.queue.splice(state.qi + 1, 0, t); saveQueue(); toast('Playing next'); } }
+  if (act === 'queue') { if (!remoteQueue(t, 'queue-add')) { state.queue.push(t); saveQueue(); toast('Added to queue'); } }
   if (act === 'goalbum' && t.album) { renderAlbum(t.album); return; }
   if (act === 'goartist' && t.artist) { renderArtist(t.artist); return; }
   if (act === 'like') toggleLike(t);
@@ -6224,6 +6224,10 @@ function restoreQueue() {
       const app = $('app'); if (app) app.classList.remove('no-track');
       paintNowPlaying();
       $('pb-badge').hidden = false;
+      // a reload minutes after playing on this device keeps it as the player, paused: a remote
+      // still sees the bar and can press play here. An older session does not claim it.
+      const playedAt = Number(localStorage.getItem('mf-played-at') || 0);
+      if (playedAt && Date.now() - playedAt < 10 * 60 * 1000) setTimeout(() => postRemoteState(true), 1200);
     }
     renderQueue();
   } catch {}
@@ -6511,6 +6515,7 @@ function logPlay(ev, extra = {}) {
 }
 
 function playList(list, i = 0, shuffled = false, origin = '') {
+  if (remoteTargeting()) { sendRemotePlay(list, i, shuffled, origin); return; }
   const app = $('app'); if (app) app.classList.remove('no-track');
   if (!list.length) return;
   state.stopAfterCurrent = false;
@@ -6947,6 +6952,58 @@ const myDeviceId = (() => {
 let remoteLastPost = 0;
 let remoteCmdSeq = 0;
 let remoteIsPlayer = false;
+// true while the player is applying a command from a remote: playList must run locally then
+let remoteApplying = false;
+
+/* The player's name as another device sees it. No configuration: the platform is enough to
+ * tell the shop's tablet from the phone in your hand. */
+function deviceName() {
+  const ua = navigator.userAgent || '';
+  if (/iPhone/i.test(ua)) return 'iPhone';
+  if (/iPad/i.test(ua)) return 'iPad';
+  if (/Android/i.test(ua)) return 'Android';
+  if (/Macintosh|Mac OS X/i.test(ua)) return 'Mac';
+  if (/Windows/i.test(ua)) return 'Windows';
+  if (/Linux/i.test(ua)) return 'Linux';
+  return 'Browser';
+}
+
+const sendRemote = (action, extra) => api('/api/remote/command', {
+  method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ action, ...(extra || {}) }),
+}).catch(() => null);
+
+/* Choosing for another device is a mode, not a per-tap choice: while it is on, every Play in
+ * the app (a row, a playlist, the radio) plays there, and Play next / Add to queue queue there.
+ * It ends when that device stops reporting, or when this one starts playing. */
+function remoteTargeting() {
+  if (remoteApplying) return false;
+  if (!state.remoteTarget || state.remoteTarget !== state.remotePlayer) return false;
+  return Date.now() - (state.remoteSeenAt || 0) < 20000;
+}
+
+function setRemoteTarget(id) {
+  state.remoteTarget = id || '';
+  try { localStorage.setItem('mf-remote-target', state.remoteTarget); } catch {}
+  const bar = document.getElementById('remote-bar');
+  if (bar) bar.classList.toggle('targeting', !!state.remoteTarget);
+  const btn = document.getElementById('rb-target');
+  if (btn) btn.setAttribute('aria-pressed', state.remoteTarget ? 'true' : 'false');
+}
+
+function sendRemotePlay(list, i, shuffled, origin) {
+  const tracks = (list || []).filter((t) => t && t.id).slice(0, 300);
+  if (!tracks.length) return;
+  sendRemote('load', { tracks, index: shuffled ? 0 : Math.max(0, i | 0), shuffled: !!shuffled, origin: origin || '' });
+  toast(`${tr('Playing on')} ${state.remoteName || tr('the other device')}`, 3000);
+}
+
+function remoteQueue(t, action) {
+  if (!remoteTargeting() || !t) return false;
+  sendRemote(action, { tracks: [t] });
+  toast(`${tr(action === 'queue-add' ? 'Queued on' : 'Next on')} ${state.remoteName}`, 3000);
+  return true;
+}
 
 function postRemoteState(force) {
   if (!state.current) return;
@@ -6954,10 +7011,12 @@ function postRemoteState(force) {
   if (!force && now - remoteLastPost < 8000) return;
   remoteLastPost = now;
   remoteIsPlayer = true;
+  // a reload should not hand the transport to another device: remember when this one played
+  try { localStorage.setItem('mf-played-at', String(now)); } catch {}
   const t = state.current;
   api('/api/remote/state', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ playerId: myDeviceId, id: t.id, title: t.title, artist: t.artist || '', playing: !audio.paused, at: now }),
+    body: JSON.stringify({ playerId: myDeviceId, name: deviceName(), id: t.id, title: t.title, artist: t.artist || '', playing: !audio.paused, at: now }),
   }).catch(() => {});
 }
 
@@ -6967,10 +7026,23 @@ function pollRemoteCommands() {
     if (!r) return;
     remoteCmdSeq = Number(r.seq) || remoteCmdSeq;
     for (const c of r.commands || []) {
-      if (c.action === 'play') audio.play().catch(() => {});
+      if (c.action === 'play') {
+        // a page that has just loaded owns a queue but no source yet
+        if (!audio.getAttribute('src')) playAt(state.qi);
+        else audio.play().catch(() => {});
+      }
       else if (c.action === 'pause') audio.pause();
       else if (c.action === 'next') nextTrack();
       else if (c.action === 'prev') prevTrack();
+      else if (c.action === 'load' && Array.isArray(c.tracks) && c.tracks.length) {
+        remoteApplying = true;
+        try { playList(c.tracks, Number(c.index) || 0, !!c.shuffled, c.origin || 'Remote'); }
+        finally { remoteApplying = false; }
+      } else if (c.action === 'queue-add' && Array.isArray(c.tracks) && c.tracks.length) {
+        state.queue.push(...c.tracks); saveQueue(); renderQueue();
+      } else if (c.action === 'queue-next' && Array.isArray(c.tracks) && c.tracks.length) {
+        state.queue.splice(state.qi + 1, 0, ...c.tracks); saveQueue(); renderQueue();
+      }
     }
   }).catch(() => {});
 }
@@ -6978,26 +7050,53 @@ function pollRemoteCommands() {
 function paintRemoteBar(st) {
   const bar = document.getElementById('remote-bar');
   if (!bar) return;
-  const other = st && st.playerId && st.playerId !== myDeviceId && Date.now() - (Number(st.at) || 0) < 30000;
-  if (!other) { bar.hidden = true; return; }
+  const live = st && st.playerId && st.playerId !== myDeviceId && Date.now() - (Number(st.at) || 0) < 30000;
+  state.remotePlayer = live ? st.playerId : '';
+  state.remoteName = live ? (st.name || 'Another device') : '';
+  state.remoteSeenAt = live ? (Number(st.at) || Date.now()) : 0;
+  if (!live) {
+    bar.hidden = true;
+    document.body.classList.remove('has-remote');
+    if (state.remoteTarget) setRemoteTarget('');
+    return;
+  }
   const title = document.getElementById('rb-title');
   if (title) title.textContent = st.title || st.artist || 'Another device';
+  const where = document.getElementById('rb-where');
+  if (where) where.textContent = ` · ${state.remoteName}`;
+  const btn = document.getElementById('rb-target');
+  if (btn) {
+    const on = state.remoteTarget === state.remotePlayer;
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    bar.classList.toggle('targeting', on);
+  }
   bar.hidden = false;
+  document.body.classList.add('has-remote');
 }
 
 function bindRemoteBar() {
   const bar = document.getElementById('remote-bar');
   if (!bar) return;
   bar.querySelectorAll('[data-remote]').forEach((b) => {
-    b.onclick = () => {
-      api('/api/remote/command', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: b.dataset.remote }) }).catch(() => {});
-    };
+    b.onclick = () => sendRemote(b.dataset.remote);
   });
+  const target = document.getElementById('rb-target');
+  if (target) {
+    target.textContent = tr('Choose');
+    target.onclick = () => {
+      if (state.remoteTarget) { setRemoteTarget(''); toast(tr('Picking music here again'), 3000); return; }
+      setRemoteTarget(state.remotePlayer);
+      // two audios at once is never what is wanted
+      if (!audio.paused) audio.pause();
+      toast(`${tr('Pick a track: it plays on')} ${state.remoteName || tr('the other device')}`, 5000);
+    };
+  }
+  try { state.remoteTarget = localStorage.getItem('mf-remote-target') || ''; } catch {}
   setInterval(() => api('/api/remote/state', { nocache: true }).then(paintRemoteBar).catch(() => {}), 6000);
+  api('/api/remote/state', { nocache: true }).then(paintRemoteBar).catch(() => {});
   setInterval(pollRemoteCommands, 2000);
   setInterval(() => { if (state.current && !audio.paused) postRemoteState(); }, 10000);
-  audio.addEventListener('play', () => postRemoteState(true));
+  audio.addEventListener('play', () => { postRemoteState(true); if (state.remoteTarget) setRemoteTarget(''); });
   audio.addEventListener('pause', () => postRemoteState(true));
 }
 bindRemoteBar();
@@ -7027,23 +7126,40 @@ function nextTrack() {
   }
   playAt(state.qi + 1);
 }
+/* A playlist that ends keeps playing. The seed is what actually played, not merely the last
+ * row of the queue, and if that seed has nothing similar the rotation picks up from another
+ * recent track; only when the library offers nothing at all does it stop. */
 async function continueQueue() {
   if (continuing) return;
   continuing = true;
-  const last = state.queue[state.queue.length - 1];
   try {
-    const list = await api(`/api/radio/${last.id}`, { nocache: true });
     const have = new Set(state.queue.map((t) => t.id));
-    const add = (list || []).filter((t) => t && !have.has(t.id)).slice(0, 15);
-    if (add.length) {
-      state.queue.push(...add);
-      toast('Continuing with similar tracks', 3000);
+    const seeds = [];
+    const add = (t) => { if (t && t.id && !seeds.some((x) => x.id === t.id)) seeds.push(t); };
+    add(state.current);
+    add(state.queue[state.qi]);
+    for (const t of state.queue.slice().reverse()) add(t);
+    let add15 = [];
+    for (const seed of seeds.slice(0, 4)) {
+      const list = await api(`/api/radio/${seed.id}`, { nocache: true }).catch(() => []);
+      add15 = (list || []).filter((t) => t && t.id && !have.has(t.id));
+      if (add15.length) break;
+    }
+    if (!add15.length) {
+      const rec = await api('/api/recommend?limit=40', { nocache: true }).catch(() => null);
+      add15 = ((rec && rec.picks) || []).filter((t) => t && t.id && !have.has(t.id) && (t.owned || t.streamable));
+    }
+    if (add15.length) {
+      state.queue.push(...add15.slice(0, 15));
+      saveQueue();
+      toast(tr('Continuing with similar tracks'), 3000);
       playAt(state.qi + 1);
     } else {
-      audio.pause();
+      toast(tr('Nothing similar to continue with'), 5000);
     }
-  } catch { audio.pause(); }
-  continuing = false;
+  } finally {
+    continuing = false;
+  }
 }
 /* Called from 'ended', which on a locked iPhone is the only task we are guaranteed.
    If the next source was warmed, this hands it to the element without awaiting anything.

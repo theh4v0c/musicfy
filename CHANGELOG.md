@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.8.70 — 2026-12-04
+
+- **Choose what plays on the other device.** The remote bar gained **Choose**: pressed, every
+  Play in the app — a row, a playlist, the radio — plays on the device that has the audio, and
+  Play next / Add to queue queue there. Starting audio here ends the mode, and so does the other
+  device stopping (its state goes stale after 30 s).
+  - `POST /api/remote/command` accepts `load`, `queue-add` and `queue-next` with the rows to
+    play, trimmed server-side to the fields the player reads (300 rows), plus a clamped index
+    and origin. Unknown verbs and payloads without an id are a `400`.
+  - The bar names the player (`· Mac`, `· iPhone`) from the platform, with no configuration.
+  - Verified live: a phone in Choose mode started a track on the Mac (origin `phone`) and
+    queued another; both landed on the Mac.
+- **A list that ends keeps playing similar tracks.** The continuation seeds from what actually
+  played rather than the last row of the queue, tries the recent tracks if that seed has
+  nothing new, and falls back to `/api/recommend`; only a library with nothing similar stops.
+  Verified by firing `ended` on the last row: queue 2 → 17 and the next track started.
+- **A reload no longer hands the transport away.** A device that played in the last ten
+  minutes comes back as the player, paused, so a remote's Play starts its queue again.
+- The queue is saved after Play next and Add to queue, which it previously was not.
+- `bin/props.mjs` asserts the remote round-trip, the refusal of an unknown verb, and the
+  trimming and index clamp of a `load`.
+
+## 0.8.69 — 2026-12-04
+
+- **A remote for the device that is playing.** When another device owns the audio, this one
+  shows a bar with the track and previous/play/pause/next; the player applies them within two
+  seconds. The server carries only the last state and a 40-entry command list, in memory.
+  Verified with two browsers: remote pause stopped the player, remote next advanced it.
+
+## 0.8.68 — 2026-12-04
+
+- **A queue can be cleared.** **Clear** next to the queue count drops everything waiting, keeps
+  the track that is playing, and stops at the end of it instead of letting the radio refill the
+  queue. Verified: two queued → Clear → zero waiting, the current track still playing.
+- **Listener mode keeps the Spotify playlist import.** Only the file import stays DJ-only.
+
 ## 0.8.66 — 2026-12-01
 
 - **Screenshots are current again, from a demo library.** `bin/demo-shots.mjs` builds a

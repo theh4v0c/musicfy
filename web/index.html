@@ -147,13 +147,14 @@
 
   <div id="remote-bar" class="remote-bar" hidden>
     <span class="rb-dot" aria-hidden="true"></span>
-    <span class="rb-text"><b id="rb-title">Another device</b><i>is playing</i></span>
+    <span class="rb-text"><b id="rb-title">Another device</b><i id="rb-where">is playing</i></span>
     <div class="rb-actions">
       <button type="button" data-remote="prev" aria-label="Previous track">&#9198;</button>
       <button type="button" data-remote="play" aria-label="Play">&#9654;</button>
       <button type="button" data-remote="pause" aria-label="Pause">&#10074;&#10074;</button>
       <button type="button" data-remote="next" aria-label="Next track">&#9197;</button>
     </div>
+    <button type="button" class="rb-target" id="rb-target" aria-pressed="false" title="Choose what plays on that device">Choose</button>
   </div>
 
   <div class="mini" id="mini" hidden>

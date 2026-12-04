@@ -1858,6 +1858,9 @@ const netArgs = () => [...(YTDLP_PROXY ? proxyArgs() : []), ...(YTDLP_IPV4 && !Y
 // failures are reported for this run of the service only, not for all time
 const BOOTED_AT = Math.floor(Date.now() / 1000);
 const remoteControl = { seq: 0, cmds: [], state: null };
+// transport is four verbs; choosing what plays carries rows
+const REMOTE_ACTIONS = new Set(['play', 'pause', 'next', 'prev', 'load', 'queue-add', 'queue-next']);
+const REMOTE_PAYLOAD = new Set(['load', 'queue-add', 'queue-next']);
 
 // 'best' keeps whatever the source serves instead of transcoding to a lossy copy
 function downloadFormat() {
@@ -5398,12 +5401,13 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { configured: soundcloud.hasToken() });
     }
 
-    /* Remote transport: one device plays, another device presses play/pause/skip. The
-     * server only carries the last state and a short command list; it never owns the audio. */
+    /* Remote transport: one device plays, another presses play/pause/skip or chooses what
+     * plays. The server only carries the last state and a short command list; it never owns
+     * the audio or the queue. */
     if (u.pathname === '/api/remote/state') {
       if (req.method === 'POST') {
         let body = '';
-        req.on('data', (c) => { body += c; if (body.length > 20000) req.destroy(); });
+        req.on('data', (c) => { body += c; if (body.length > 40000) req.destroy(); });
         onEnd(req, res, async () => {
           let b = {};
           try { b = JSON.parse(body || '{}'); } catch {}
@@ -5416,14 +5420,41 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === '/api/remote/command' && req.method === 'POST') {
       let body = '';
-      req.on('data', (c) => { body += c; if (body.length > 20000) req.destroy(); });
+      req.on('data', (c) => { body += c; if (body.length > 200000) req.destroy(); });
       onEnd(req, res, async () => {
         let b = {};
         try { b = JSON.parse(body || '{}'); } catch {}
         const action = String(b.action || '');
-        if (!['play', 'pause', 'next', 'prev'].includes(action)) return json(res, 400, { error: 'unknown action' });
+        if (!REMOTE_ACTIONS.has(action)) return json(res, 400, { error: 'unknown action' });
+        const cmd = { seq: 0, action, at: Date.now() };
+        // a load carries the rows the remote already has, trimmed to what the player reads:
+        // the player must not need the remote's catalogue or a second request to start
+        if (REMOTE_PAYLOAD.has(action)) {
+          const rows = Array.isArray(b.tracks) ? b.tracks : [];
+          cmd.tracks = rows.filter((t) => t && Number.isFinite(Number(t.id))).slice(0, 300).map((t) => ({
+            id: Number(t.id),
+            title: String(t.title ?? '').slice(0, 300),
+            artist: String(t.artist ?? '').slice(0, 300),
+            album: String(t.album ?? '').slice(0, 300),
+            duration: Number(t.duration) || 0,
+            bpm: t.bpm ?? null,
+            key: t.key ?? null,
+            key_scale: t.key_scale ?? null,
+            genre_family: t.genre_family ?? null,
+            owned: t.owned ?? 0,
+            streamable: t.streamable ?? 0,
+            rung: t.rung ?? null,
+            quality: t.quality ?? null,
+            has_art: t.has_art ?? 0,
+          }));
+          if (!cmd.tracks.length) return json(res, 400, { error: 'no tracks' });
+          cmd.index = Math.max(0, Math.min(cmd.tracks.length - 1, Number(b.index) || 0));
+          cmd.shuffled = !!b.shuffled;
+          cmd.origin = String(b.origin || '').slice(0, 120);
+        }
         remoteControl.seq += 1;
-        remoteControl.cmds.push({ seq: remoteControl.seq, action, at: Date.now() });
+        cmd.seq = remoteControl.seq;
+        remoteControl.cmds.push(cmd);
         if (remoteControl.cmds.length > 40) remoteControl.cmds.splice(0, remoteControl.cmds.length - 40);
         return json(res, 200, { seq: remoteControl.seq });
       });

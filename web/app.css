@@ -2071,3 +2071,21 @@ button.mast-fact:hover b { color: var(--fg); }
   color: var(--fg); font-size: 12px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
 .rb-actions button:hover { border-color: var(--acc); color: var(--acc); }
 @media (max-width: 920px) { .remote-bar { bottom: calc(64px + var(--safe-bottom, 0px) + 68px); } }
+
+/* choosing for the other device: one pill, pressed while the mode is on */
+.rb-target { border: 1px solid var(--line); background: none; color: var(--fg-mute); font: inherit;
+  font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; cursor: pointer;
+  padding: 6px 10px; border-radius: var(--r-pill); }
+.rb-target:hover { color: var(--fg); border-color: var(--fg-mute); }
+.rb-target[aria-pressed="true"] { background: var(--acc); border-color: var(--acc); color: var(--bg); }
+.remote-bar.targeting { border-color: var(--acc); }
+@media (max-width: 560px) {
+  .remote-bar { gap: 8px; padding: 6px 7px 6px 12px; max-width: calc(100vw - 16px); }
+  .rb-text i { display: none; }
+  .rb-text b { max-width: 34vw; }
+  .rb-target { padding: 6px 8px; }
+}
+
+/* a toast must not land on the remote bar: raise the stack while the bar is up */
+body.has-remote .toasts { bottom: calc(132px + var(--safe-bottom, 0px)); }
+@media (max-width: 920px) { body.has-remote .toasts { bottom: calc(190px + var(--safe-bottom, 0px)); } }

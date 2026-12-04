@@ -760,6 +760,42 @@ recreated and the local core started or stopped — because `app.relaunch()` rac
 single-instance lock and the new process quit against the old one. If the remote is unreachable
 the dialog offers retry, local, or the browser.
 
+## Remote control
+
+One installation, several devices. Whichever device has audio playing owns the transport;
+the others offer a bar with previous, play, pause and next, and can take over choosing what
+plays. No accounts and no pairing: the same token that opens the app is the authority.
+
+The server keeps only the last state and a short command list, **in memory**:
+
+- `GET/POST /api/remote/state` — `{ playerId, name, id, title, artist, playing, at }`. A client
+  posts it when playback changes (and every 10 s while playing); a client reads it every 6 s to
+  decide whether to show the bar and with which track.
+- `POST /api/remote/command` — `{ action }`, one of `play`, `pause`, `next`, `prev`, `load`,
+  `queue-add`, `queue-next`. The last three carry `tracks`, which the server trims to the fields
+  the player reads (`id`, `title`, `artist`, `album`, `duration`, `bpm`, `key`, `key_scale`,
+  `genre_family`, `owned`, `streamable`, `rung`, `quality`, `has_art`), capped at 300 rows.
+  `load` also carries `index` (clamped) and `origin`. An unknown verb, or a payload with no row
+  that has an id, is a `400`.
+- `GET /api/remote/commands?since=N` — commands after sequence `N`; the player polls every 2 s
+  and applies them locally.
+
+The bar hides on the player itself and when the last state is older than 30 s (a closed tab
+stops reporting). Choosing for another device is a mode held in `localStorage`: while it is
+on, every Play in the app — a row, a playlist, the radio — routes to that device instead, and
+Play next / Add to queue queue there. Starting audio on this device ends the mode.
+
+Nothing is written to the database: a restart means the bar disappears until a device plays
+again, which is the honest state — the app does not own a speaker.
+
+## Queue
+
+The queue panel has **Clear** next to the count. It drops everything waiting, keeps the track
+that is playing, and stops at the end of it (`state.stopAfterCurrent`) instead of letting the
+radio refill the queue; starting a new list clears that intent. When a list does end, the queue
+continues with similar tracks seeded from what actually played, falling back to another recent
+track and then to `/api/recommend` — only a library with nothing similar stops.
+
 ## First run
 
 `GET /api/settings` carries `onboarding_done` and `onboarding_step`. `onboarding_done` is

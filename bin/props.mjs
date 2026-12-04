@@ -298,3 +298,28 @@ test('a playlist filter never returns a name it does not contain', { skip }, asy
   for (const p of hits) assert.ok(p.name.toLowerCase().includes(needle));
   assert.ok(Array.isArray(rows));
 });
+
+test('remote: a command carries what to play, and an unknown verb is refused', { skip }, async () => {
+  const post = (p, body) => fetch(core.base + p, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  await post('/api/remote/state', { playerId: 'props-a', name: 'Props', id: 1, title: 'x', playing: true });
+  const state = (await get(core.base, '/api/remote/state')).body;
+  assert.equal(state && state.playerId, 'props-a');
+  assert.equal(state.name, 'Props', 'the device name is carried so the bar can say where');
+
+  assert.equal((await post('/api/remote/command', { action: 'drop-tables' })).status, 400, 'unknown verb is refused');
+  assert.equal((await post('/api/remote/command', { action: 'load', tracks: [] })).status, 400, 'a load with no rows is refused');
+  assert.equal((await post('/api/remote/command', { action: 'queue-add', tracks: [{ nope: 1 }] })).status, 400, 'a row without an id is dropped, leaving nothing');
+
+  const ok = await post('/api/remote/command', {
+    action: 'load', tracks: [{ id: 7, title: 'Seven', artist: 'Props', owned: 1 }], index: 9, origin: 'props',
+  });
+  assert.equal(ok.status, 200);
+  const cmds = (await get(core.base, '/api/remote/commands?since=0')).body;
+  const last = cmds.commands[cmds.commands.length - 1];
+  assert.equal(last.action, 'load');
+  assert.equal(last.tracks.length, 1);
+  assert.equal(last.tracks[0].title, 'Seven');
+  assert.equal(last.index, 0, 'an index past the end is clamped to the last row');
+});
