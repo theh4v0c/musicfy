@@ -1857,6 +1857,7 @@ const proxyArgs = () => (YTDLP_PROXY ? ['--proxy', YTDLP_PROXY] : []);
 const netArgs = () => [...(YTDLP_PROXY ? proxyArgs() : []), ...(YTDLP_IPV4 && !YTDLP_PROXY ? ['--force-ipv4'] : [])];
 // failures are reported for this run of the service only, not for all time
 const BOOTED_AT = Math.floor(Date.now() / 1000);
+const remoteControl = { seq: 0, cmds: [], state: null };
 
 // 'best' keeps whatever the source serves instead of transcoding to a lossy copy
 function downloadFormat() {
@@ -5395,6 +5396,42 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === '/api/soundcloud/token') {
       return json(res, 200, { configured: soundcloud.hasToken() });
+    }
+
+    /* Remote transport: one device plays, another device presses play/pause/skip. The
+     * server only carries the last state and a short command list; it never owns the audio. */
+    if (u.pathname === '/api/remote/state') {
+      if (req.method === 'POST') {
+        let body = '';
+        req.on('data', (c) => { body += c; if (body.length > 20000) req.destroy(); });
+        onEnd(req, res, async () => {
+          let b = {};
+          try { b = JSON.parse(body || '{}'); } catch {}
+          remoteControl.state = { ...b, at: Date.now() };
+          return json(res, 200, { ok: true });
+        });
+        return;
+      }
+      return json(res, 200, remoteControl.state || null);
+    }
+    if (u.pathname === '/api/remote/command' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { body += c; if (body.length > 20000) req.destroy(); });
+      onEnd(req, res, async () => {
+        let b = {};
+        try { b = JSON.parse(body || '{}'); } catch {}
+        const action = String(b.action || '');
+        if (!['play', 'pause', 'next', 'prev'].includes(action)) return json(res, 400, { error: 'unknown action' });
+        remoteControl.seq += 1;
+        remoteControl.cmds.push({ seq: remoteControl.seq, action, at: Date.now() });
+        if (remoteControl.cmds.length > 40) remoteControl.cmds.splice(0, remoteControl.cmds.length - 40);
+        return json(res, 200, { seq: remoteControl.seq });
+      });
+      return;
+    }
+    if (u.pathname === '/api/remote/commands') {
+      const since = Number(u.searchParams.get('since') || 0) || 0;
+      return json(res, 200, { seq: remoteControl.seq, commands: remoteControl.cmds.filter((c) => c.seq > since) });
     }
 
     if (u.pathname === '/api/stats') {

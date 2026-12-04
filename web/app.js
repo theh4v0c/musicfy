@@ -6933,6 +6933,75 @@ function paintRows() {
 
 // a restored queue has a current track but no audio loaded yet: pressing play used to
 // do nothing until you skipped and came back
+/* ---------- remote transport ----------
+ * One device plays; another presses play/pause/skip. The server carries the last state and a
+ * short command list, never the audio. A device that is not the current player shows a bar
+ * with the four actions, and the player applies them on its next poll. */
+const myDeviceId = (() => {
+  try {
+    let v = localStorage.getItem('mf-device');
+    if (!v) { v = Math.random().toString(36).slice(2, 10); localStorage.setItem('mf-device', v); }
+    return v;
+  } catch { return 'anon'; }
+})();
+let remoteLastPost = 0;
+let remoteCmdSeq = 0;
+let remoteIsPlayer = false;
+
+function postRemoteState(force) {
+  if (!state.current) return;
+  const now = Date.now();
+  if (!force && now - remoteLastPost < 8000) return;
+  remoteLastPost = now;
+  remoteIsPlayer = true;
+  const t = state.current;
+  api('/api/remote/state', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ playerId: myDeviceId, id: t.id, title: t.title, artist: t.artist || '', playing: !audio.paused, at: now }),
+  }).catch(() => {});
+}
+
+function pollRemoteCommands() {
+  if (!remoteIsPlayer) return;
+  api(`/api/remote/commands?since=${remoteCmdSeq}`, { nocache: true }).then((r) => {
+    if (!r) return;
+    remoteCmdSeq = Number(r.seq) || remoteCmdSeq;
+    for (const c of r.commands || []) {
+      if (c.action === 'play') audio.play().catch(() => {});
+      else if (c.action === 'pause') audio.pause();
+      else if (c.action === 'next') nextTrack();
+      else if (c.action === 'prev') prevTrack();
+    }
+  }).catch(() => {});
+}
+
+function paintRemoteBar(st) {
+  const bar = document.getElementById('remote-bar');
+  if (!bar) return;
+  const other = st && st.playerId && st.playerId !== myDeviceId && Date.now() - (Number(st.at) || 0) < 30000;
+  if (!other) { bar.hidden = true; return; }
+  const title = document.getElementById('rb-title');
+  if (title) title.textContent = st.title || st.artist || 'Another device';
+  bar.hidden = false;
+}
+
+function bindRemoteBar() {
+  const bar = document.getElementById('remote-bar');
+  if (!bar) return;
+  bar.querySelectorAll('[data-remote]').forEach((b) => {
+    b.onclick = () => {
+      api('/api/remote/command', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: b.dataset.remote }) }).catch(() => {});
+    };
+  });
+  setInterval(() => api('/api/remote/state', { nocache: true }).then(paintRemoteBar).catch(() => {}), 6000);
+  setInterval(pollRemoteCommands, 2000);
+  setInterval(() => { if (state.current && !audio.paused) postRemoteState(); }, 10000);
+  audio.addEventListener('play', () => postRemoteState(true));
+  audio.addEventListener('pause', () => postRemoteState(true));
+}
+bindRemoteBar();
+
 const togglePlay = () => {
   if (!state.current) return null;
   if (!audio.getAttribute('src')) return playAt(state.qi);

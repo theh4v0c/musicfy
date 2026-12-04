@@ -2055,3 +2055,19 @@ button.mast-fact:hover b { color: var(--fg); }
 .q-clear { border: 0; background: none; color: var(--fg-mute); font: inherit; font-size: 10.5px;
   letter-spacing: .08em; text-transform: uppercase; cursor: pointer; padding: 5px 8px; border-radius: var(--r-xs); }
 .q-clear:hover { color: var(--fg); background: var(--bg-elev2); }
+
+/* another device is playing: this one is a remote for it */
+.remote-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(74px + var(--safe-bottom, 0px));
+  z-index: 45; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px;
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: rgba(18,18,20,.97);
+  box-shadow: 0 12px 34px rgba(0,0,0,.55); color: var(--fg); }
+.remote-bar[hidden] { display: none; }
+.rb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--acc); flex: none; }
+.rb-text { display: flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 42vw; font-size: 12px; }
+.rb-text b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 26vw; }
+.rb-text i { font-style: normal; color: var(--fg-mute); }
+.rb-actions { display: flex; align-items: center; gap: 2px; }
+.rb-actions button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: none;
+  color: var(--fg); font-size: 12px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.rb-actions button:hover { border-color: var(--acc); color: var(--acc); }
+@media (max-width: 920px) { .remote-bar { bottom: calc(64px + var(--safe-bottom, 0px) + 68px); } }

@@ -521,6 +521,7 @@
     'Play the new ones': 'Tocar as novidades',
     'at': 'às',
     'Queue cleared': 'Fila limpa',
+    'is playing': 'está tocando',
     'Analyzing…': 'Analisando…',
     'track queued for analysis': 'faixa na fila para análise',
     'tracks queued for analysis': 'faixas na fila para análise',
