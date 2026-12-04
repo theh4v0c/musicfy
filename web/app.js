@@ -6229,6 +6229,17 @@ function restoreQueue() {
   } catch {}
 }
 
+/* Clear what is waiting, keep what is playing, and stop at the end instead of letting the
+ * radio refill the queue the moment the track finishes. */
+function clearQueue() {
+  if (!state.queue.length) return;
+  state.queue = state.qi >= 0 ? state.queue.slice(0, state.qi + 1) : [];
+  state.stopAfterCurrent = true;
+  saveQueue();
+  renderQueue();
+  toast(tr('Queue cleared'), 3000);
+}
+
 function renderQueue() {
   const el = $('queue-list');
   const up = state.queue.slice(state.qi + 1);
@@ -6236,7 +6247,7 @@ function renderQueue() {
       ${artTag(state.current, 'q-art', 96)}
       <div><div class="q-label">NOW PLAYING</div><div class="q-title">${esc(state.current.title)}</div><div class="q-sub">${esc(state.current.artist || '')}</div></div>
     </div>` : '') +
-    `<div class="q-label" style="margin:14px 0 6px">NEXT IN QUEUE ${up.length ? '(' + up.length + ')' : ''}</div>` +
+    `<div class="q-head"><span class="q-label">NEXT IN QUEUE ${up.length ? '(' + up.length + ')' : ''}</span>${up.length ? `<button class="q-clear" id="q-clear" type="button">${tr('Clear')}</button>` : ''}</div>` +
     (up.length ? up.map((t, i) => {
       registerRow(t);
       return `<div class="q-row" data-q="${state.qi + 1 + i}">
@@ -6245,6 +6256,8 @@ function renderQueue() {
         <button class="q-rm" data-i="${state.qi + 1 + i}" title="Remove">&times;</button>
       </div>`;
     }).join('') : `<div class="q-empty">${tr(coarsePointer() ? 'Queue is empty. Long-press a track, or use its … menu, to add.' : 'Queue is empty. Right click any track to add.')}</div>`);
+  const clearBtn = document.getElementById('q-clear');
+  if (clearBtn) clearBtn.onclick = () => clearQueue();
   el.querySelectorAll('.q-row').forEach(r => r.onclick = (e) => {
     if (e.target.closest('.q-rm')) return;
     playAt(Number(r.dataset.q));
@@ -6500,6 +6513,7 @@ function logPlay(ev, extra = {}) {
 function playList(list, i = 0, shuffled = false, origin = '') {
   const app = $('app'); if (app) app.classList.remove('no-track');
   if (!list.length) return;
+  state.stopAfterCurrent = false;
   state.origin = origin;
   state.queue = shuffled ? shuffleArr([...list]) : [...list];
   if (shuffled && list[i]) state.queue = [list[i], ...state.queue.filter(t => t.id !== list[i].id)];
@@ -6935,6 +6949,8 @@ function nextTrack() {
   if (!state.queue.length) return;
   if (state.repeat && state.qi >= state.queue.length - 1) return playAt(0);
   if (state.qi >= state.queue.length - 1) {
+    // the owner cleared the queue: stop here instead of refilling it from the radio
+    if (state.stopAfterCurrent) { state.stopAfterCurrent = false; audio.pause(); return; }
     // end of the playlist: keep the vibe going from the last track instead of stopping
     if (state.settings && state.settings.autoplay_next === false) { audio.pause(); return; }
     continueQueue();

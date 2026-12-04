@@ -1849,7 +1849,12 @@ const PREFER_SOUNDCLOUD = /^(1|true|yes)$/i.test(String(process.env.MUSICFY_PREF
 // a flagged address needs a logged-in session for YouTube; yt-dlp takes a cookies.txt
 const YTDLP_COOKIES = String(process.env.MUSICFY_YTDLP_COOKIES || '');
 const cookieArgs = () => (YTDLP_COOKIES && fs.existsSync(YTDLP_COOKIES) ? ['--cookies', YTDLP_COOKIES] : []);
-const netArgs = () => (YTDLP_IPV4 ? ['--force-ipv4'] : []);
+// A server on a flagged address can route only the downloader through a proxy (an SSH
+// SOCKS tunnel to a residential connection, a paid proxy, a VPN) without moving the app.
+// MUSICFY_YTDLP_PROXY=socks5://127.0.0.1:1080
+const YTDLP_PROXY = String(process.env.MUSICFY_YTDLP_PROXY || '').trim();
+const proxyArgs = () => (YTDLP_PROXY ? ['--proxy', YTDLP_PROXY] : []);
+const netArgs = () => [...(YTDLP_PROXY ? proxyArgs() : []), ...(YTDLP_IPV4 && !YTDLP_PROXY ? ['--force-ipv4'] : [])];
 // failures are reported for this run of the service only, not for all time
 const BOOTED_AT = Math.floor(Date.now() / 1000);
 
@@ -2368,9 +2373,23 @@ function startLadderDownload(jobId, b, onDone) {
         ingestDownloaded();
       });
   } else if (b.rung === 'archive' && b.file) {
-    const dest = path.join(dir, path.basename(b.file));
+    const dest = path.join(dir, path.basename(decodeURIComponent(b.file)));
     const to = fs.createWriteStream(dest);
-    https.get(b.file, (r) => { r.pipe(to); to.on('finish', () => to.close(ingestDownloaded)); }).on('error', (e) => finish('error', e.message));
+    // archive.org answers with a redirect to a node; without following it the redirect body
+    // was saved as the audio, the ingest rejected it, and the job fell back to a search
+    const fetchInto = (url, depth) => {
+      https.get(url, { headers: { 'user-agent': 'MUSICFY' } }, (r) => {
+        if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location && depth > 0) {
+          r.resume();
+          const next = new URL(r.headers.location, url).toString();
+          return fetchInto(next, depth - 1);
+        }
+        if (r.statusCode !== 200) { r.resume(); return finish('error', `archive answered ${r.statusCode}`); }
+        r.pipe(to);
+        to.on('finish', () => to.close(ingestDownloaded));
+      }).on('error', (e) => finish('error', e.message));
+    };
+    fetchInto(b.file, 5);
   } else {
     finish('error', 'unknown rung');
   }

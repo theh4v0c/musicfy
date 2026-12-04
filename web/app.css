@@ -1565,8 +1565,8 @@ body.tier-listener .set-card[data-tier="dj"],
 body.tier-listener .dj-only { display: none !important; }
 body.tier-listener #long-sets,
 body.tier-listener [data-browse="bpm"],
-body.tier-listener [data-browse="import"],
-body.tier-listener [data-browse="importpl"] { display: none !important; }
+/* a Listener still wants a playlist from Spotify; only file import is DJ work */
+body.tier-listener [data-browse="import"] { display: none !important; }
 body.tier-listener #ctx [data-act="analyze"],
 body.tier-listener #ctx [data-act="tags"],
 body.tier-listener #ctx [data-act="upgrade"],
@@ -2049,3 +2049,9 @@ button.mast-fact:hover b { color: var(--fg); }
 .addr-msg { margin: 8px 0 0; min-height: 16px; }
 .addr-msg[data-tone="ok"] { color: var(--ok); }
 .addr-msg[data-tone="bad"] { color: var(--liked); }
+
+/* the queue's header: a count and, when something is waiting, one way to clear it */
+.q-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 6px; }
+.q-clear { border: 0; background: none; color: var(--fg-mute); font: inherit; font-size: 10.5px;
+  letter-spacing: .08em; text-transform: uppercase; cursor: pointer; padding: 5px 8px; border-radius: var(--r-xs); }
+.q-clear:hover { color: var(--fg); background: var(--bg-elev2); }
