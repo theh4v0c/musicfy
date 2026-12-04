@@ -210,75 +210,20 @@ setTimeout(() => {
 
 // one row per artist + title: album differences must not create twins
 try { db.exec('ALTER TABLE tracks ADD COLUMN dup_key TEXT'); } catch {}
-function dupKeyOf(artist, title) {
-  const norm = (s) => foldLower(s)
-    .replace(/\((?:feat\.?|ft\.?|with)[^)]*\)/g, ' ')
-    .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\s+-\s+(?:remaster(?:ed)?|remastered \d+|single version|album version|radio edit)\b.*$/g, ' ')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-  return `${norm(artist)}|${norm(title)}`;
-}
-function rebuildStats(database, ids) {
-  const one = database.prepare(`INSERT INTO track_stats (track_id, plays, last_play, owned, liked, npl)
-    VALUES (?,
-      (SELECT COUNT(*) FROM listens l WHERE l.track_id=?),
-      (SELECT MAX(l.played_at) FROM listens l WHERE l.track_id=?),
-      (SELECT COUNT(*) FROM files f WHERE f.track_id=? AND f.tier='owned'),
-      (SELECT COUNT(*) FROM likes k WHERE k.track_id=?),
-      (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.track_id=?))
-    ON CONFLICT(track_id) DO UPDATE SET plays=excluded.plays, last_play=excluded.last_play,
-      owned=excluded.owned, liked=excluded.liked, npl=excluded.npl`);
-  for (const id of ids) { try { one.run(id, id, id, id, id, id); } catch {} }
-}
-
+const { dupKeyOf, planKeys } = require('./rowkey');
+/* Fill the identity of rows that have none. It never rewrites an existing key and never
+ * merges: folding every row again with a coarser rule collided rows that were deliberately
+ * distinct, and the merge that followed deleted rows and the playlist entries pointing at
+ * them on a live library. A duplicate is a review question, not a boot-time action. */
 function backfillDupKeys() {
-  const touched = [];
-  const rows = db.prepare('SELECT id, title, artist, dup_key FROM tracks').all();
+  const rows = db.prepare('SELECT id, title, artist, dup_key AS key FROM tracks').all();
+  const plan = planKeys(rows);
+  if (!plan.length) return;
   const upd = db.prepare('UPDATE tracks SET dup_key=? WHERE id=?');
-  for (const r of rows) {
-    const k = dupKeyOf(r.artist, r.title);
-    if (r.dup_key === k) continue;
-    try {
-      upd.run(k, r.id);
-    } catch (e) {
-      // another row already owns this identity: keep this one addressable instead of crashing
-      try { upd.run(`${k}#${r.id}`, r.id); } catch {}
-      console.error('[dupkey] collision for', r.id, k.slice(0, 60));
-    }
-  }
-  // merge rows that now share a key, keeping the one with playlists and files
-  const groups = db.prepare(`SELECT dup_key k, COUNT(*) c FROM tracks WHERE dup_key IS NOT NULL GROUP BY dup_key HAVING c > 1`).all();
-  for (const g of groups) {
-    const rows2 = db.prepare(`SELECT t.id, (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.track_id=t.id) np,
-      (SELECT COUNT(*) FROM files f WHERE f.track_id=t.id) nf
-      FROM tracks t WHERE t.dup_key=? ORDER BY np DESC, nf DESC, t.id ASC`).all(g.k);
-    const keep = rows2[0];
-    if (!keep) continue;
-    touched.push(keep.id);
-    for (const dupe of rows2.slice(1)) {
-      db.prepare('UPDATE OR IGNORE playlist_tracks SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
-      db.prepare('DELETE FROM playlist_tracks WHERE track_id=?').run(dupe.id);
-      db.prepare('UPDATE OR IGNORE files SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
-      db.prepare('DELETE FROM files WHERE track_id=?').run(dupe.id);
-      db.prepare('UPDATE OR IGNORE likes SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
-      db.prepare('DELETE FROM likes WHERE track_id=?').run(dupe.id);
-      db.prepare('UPDATE listens SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
-      // kids_listens is a separate table with ON DELETE CASCADE: without this the merge
-      // silently deletes the child's plays for the duplicate row
-      try { db.prepare('UPDATE kids_listens SET track_id=? WHERE track_id=?').run(keep.id, dupe.id); } catch {}
-      db.prepare('UPDATE OR IGNORE resolutions SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
-      db.prepare('DELETE FROM resolutions WHERE track_id=?').run(dupe.id);
-      db.prepare('DELETE FROM tracks WHERE id=?').run(dupe.id);
-    }
-  }
-  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_tracks_dup ON tracks(dup_key)');
-  // the merge above moves listens/likes/files/playlist rows between tracks; triggers see the
-  // old ids, so recompute the survivors from scratch
-  if (typeof rebuildStats === 'function' && touched.length) rebuildStats(db, touched);
+  let filled = 0;
+  for (const p of plan) { try { upd.run(p.key, p.id); filled += 1; } catch {} }
+  if (filled) console.log('[dupkey] named', filled, 'row(s) that had none');
 }
-// backfillDupKeys() runs after the server is healthy: it scans every row, and the boot path
-// is not the place for a full pass.
 
 // columns for playlist entries that stream from a source instead of a local file
 for (const col of ['src_kind TEXT', 'src_id TEXT', 'src_url TEXT', 'isrc TEXT', 'beat_grid TEXT', 'track_no INTEGER', 'disc_no INTEGER']) {

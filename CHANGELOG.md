@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.71 — 2026-12-04
+
+- **A boot pass no longer merges rows on its own.** `backfillDupKeys()` re-folded the identity
+  (`artist|title`) of *every* row, so rows deliberately distinct — a remaster, the same song on
+  another album, a new download beside an older catalogue row — collapsed onto one key, and the
+  merge that followed deleted the surplus rows **and the playlist entries pointing at them**.
+  - It now names only rows that have no key, never rewrites an existing one, and gives a taken
+    key a suffix (`… #2`) instead of claiming it. Nothing is merged, nothing is deleted.
+  - Merging is a review decision, not a startup action: there is no automatic merge path left.
+  - `core/rowkey.js` holds the two pure functions; `bin/unit.mjs` asserts a keyed row is never
+    renamed, that a plan never repeats a key, and that a second pass asks for nothing.
+
 ## 0.8.70 — 2026-12-04
 
 - **Choose what plays on the other device.** The remote bar gained **Choose**: pressed, every

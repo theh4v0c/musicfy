@@ -760,6 +760,17 @@ recreated and the local core started or stopped — because `app.relaunch()` rac
 single-instance lock and the new process quit against the old one. If the remote is unreachable
 the dialog offers retry, local, or the browser.
 
+## Duplicate identities
+
+`dup_key` is `artist|title`, folded (`core/rowkey.js`). It is how a download finds the row it
+belongs to (`ensureTrack`) and how the library avoids adding the same song twice from a source.
+
+It is **not** a reason to delete a row. The boot pass (`backfillDupKeys`) only fills keys for
+rows that have none: it never rewrites an existing key and never merges. Re-folding every row
+with a coarser rule collided rows that were deliberately distinct and the merge that followed
+deleted them, along with every playlist entry pointing at them. Two rows may therefore share a
+folded identity and both stay; the second one keeps a suffixed key (`… #2`).
+
 ## Remote control
 
 One installation, several devices. Whichever device has audio playing owns the transport;

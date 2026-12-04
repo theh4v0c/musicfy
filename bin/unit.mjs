@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const H = require('../core/harmonic.js');
+const RK = require('../core/rowkey.js');
 const A = require('../core/agent.js');
 const G = require('../core/genre.js');
 const L = require('../core/ladder.js');
@@ -696,4 +697,28 @@ test('the season filter expires on its date and only allows owned seasonal track
   assert.equal(HOL.allows(lock, wrong), false);
   assert.equal(HOL.allows(lock, mirror), false);
   assert.equal(HOL.allows(lock, blocked), false);
+});
+
+/* A boot pass once re-folded every row's identity with a coarser rule, collided rows that
+ * were deliberately distinct, and merged them away: 94 rows and their playlist entries went
+ * on a live library. The pass now only names rows that have no key. */
+test('identity: a row with a key is never renamed, and no two rows share one', async () => {
+  const rows = [
+    { id: 1, artist: 'Wham!', title: 'Last Christmas', key: 'wham|last christmas' },
+    // same folded identity, but this row already has its own address: it must keep it
+    { id: 2, artist: 'Wham!', title: 'Last Christmas', key: 'wham|last christmas#2' },
+    { id: 3, artist: 'Madonna', title: 'Holiday', key: null },
+    { id: 4, artist: 'Madonna', title: 'Holiday', key: null },
+    { id: 5, artist: 'Madonna', title: 'Holiday', key: null },
+  ];
+  const plan = RK.planKeys(rows);
+  assert.deepEqual(plan.map((p) => p.id), [3, 4, 5], 'only the rows without a key are touched');
+  const keys = [...rows.filter((r) => r.key).map((r) => r.key), ...plan.map((p) => p.key)];
+  assert.equal(new Set(keys).size, keys.length, 'the plan never gives two rows the same key');
+  assert.equal(plan[0].key, 'madonna|holiday');
+  assert.equal(plan[1].key, 'madonna|holiday#2');
+  assert.equal(plan[2].key, 'madonna|holiday#3');
+  // idempotent: running it again on the result asks for nothing
+  assert.deepEqual(RK.planKeys(rows.map((r) => ({ ...r, key: (plan.find((p) => p.id === r.id) || {}).key || r.key }))), []);
+  assert.equal(RK.dupKeyOf('Beyoncé', 'Halo - Remastered 2011'), RK.dupKeyOf('BEYONCE', 'Halo'));
 });
