@@ -665,7 +665,7 @@
     'file(s)?': 'arquivo(s)?',
     'A .mf.bak backup is kept once per file.': 'Um backup .mf.bak é mantido por arquivo.',
     'have no cue data at the current analyser. Cues will be missing. Export anyway?': 'não têm cue data no analisador atual. Os cues vão faltar. Exportar mesmo assim?',
-    'The best copy is kept, playlists and likes move to it, and the extra files are deleted from disk.': 'A melhor cópia fica, listas e curtidas passam para ela, e os arquivos extras são apagados do disco.',
+    'The best copy is kept, playlists and likes move to it, a row that shares one of your playlists is left alone, and the audio files stay on disk.': 'A melhor cópia fica, listas e curtidas passam para ela, uma linha que divide uma das suas listas fica como está, e os arquivos de áudio permanecem no disco.',
     'Playlist name for the selection:': 'Nome da lista para a seleção:',
     'in': 'em', 'and': 'e',
     'Hide sidebar': 'Ocultar barra lateral', 'Show sidebar': 'Mostrar barra lateral',
@@ -705,7 +705,7 @@
     'Playlist name for your most played tracks:': 'Nome da lista com as suas faixas mais tocadas:',
     'From your history': 'Do seu histórico',
     'Tracks stay in your library.': 'As faixas continuam na sua biblioteca.',
-    'Merge duplicate tracks? The best quality copy is kept and playlists, likes and plays move to it.': 'Juntar faixas duplicadas? A cópia de melhor qualidade fica, e listas, curtidas e reproduções passam para ela.',
+    'Merge duplicate tracks? The best quality copy is kept, playlists, likes and plays move to it, and a row that shares one of your playlists is left alone.': 'Juntar faixas duplicadas? A cópia de melhor qualidade fica, listas, curtidas e reproduções passam para ela, e uma linha que divide uma das suas listas fica como está.',
     'Replace album covers with the official artwork? This overwrites existing covers for albums with more than one track.': 'Substituir as capas pela arte oficial? Isso sobrescreve as capas atuais dos álbuns com mais de uma faixa.',
     'Update MUSICFY now? The code is pulled first; a restart is needed before the new version is active.': 'Atualizar o MUSICFY agora? O código é baixado primeiro; é preciso reiniciar para a nova versão valer.',
     // A&R draft card

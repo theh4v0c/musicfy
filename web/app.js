@@ -2964,7 +2964,7 @@ async function renderSongs(push = true) {
         return;
       }
       if (b.dataset.browse === 'dedupe') {
-        if (!(await uiConfirm(tr('Merge duplicate tracks? The best quality copy is kept and playlists, likes and plays move to it.')))) return;
+        if (!(await uiConfirm(tr('Merge duplicate tracks? The best quality copy is kept, playlists, likes and plays move to it, and a row that shares one of your playlists is left alone.')))) return;
         toast('Checking for duplicates', 4000);
         api('/api/maintenance/dedupe', { method: 'POST' }).then((r) => {
           bustCache();
@@ -3450,14 +3450,14 @@ async function renderSettings() {
           <button class="btn btn-ghost" id="set-repair" type="button" title="Reads the tags of every file and fills title, artist, album, year and track number from MusicBrainz">Repair metadata</button>
           <button class="btn btn-ghost" id="set-genres" type="button" title="Asks MusicBrainz for a genre per artist and stores a genre family for recommendations">Fill genres</button>
           <button class="btn btn-ghost" id="set-covers" type="button" title="Downloads album art for albums that have none. Existing covers are kept">Fix covers</button>
-          <button class="btn btn-ghost" id="set-dedupe" type="button" title="Removes a copy only when two files are the same recording. Different versions are never merged">Remove duplicates</button>
+          <button class="btn btn-ghost" id="set-dedupe" type="button" title="Removes a duplicate row only when it is the same recording. The audio stays on disk, and a row on one of your playlists is never dropped">Remove duplicates</button>
           <button class="btn btn-ghost" id="set-cache-clear" type="button" title="Drops cover, preview and page caches. No audio file is touched">Clear cache</button>
         </div>
         <ul class="set-list">
           <li>Repair metadata reads the tags and fills title, artist, album, year and track number from MusicBrainz.</li>
           <li>Fill genres tags one genre per artist and a family, which is what picks and Flow use.</li>
           <li>Fix covers fetches album art for albums that have none; existing covers are kept.</li>
-          <li>Remove duplicates deletes a file only when it is the same recording; a remix, a live take or another bitrate stays.</li>
+          <li>Remove duplicates drops a duplicate row only when it is the same recording; a remix, a live take or another bitrate stays, a row that shares one of your playlists is left alone, and the audio file stays on disk.</li>
           <li>Clear cache drops covers, previews and pages kept for speed. No audio file is touched.</li>
         </ul>
         <p class="set-note" id="set-maint" data-tone="">Nothing run yet.</p>
@@ -4214,9 +4214,9 @@ async function renderSettings() {
       if (preview.tracks) bits.push(`${preview.tracks} duplicate track${preview.tracks === 1 ? '' : 's'}`);
       if (preview.extra_files) bits.push(`${preview.extra_files} extra file${preview.extra_files === 1 ? '' : 's'}`);
       const names = (preview.sample || []).slice(0, 3).map((x) => `${x.artist ? x.artist + ' - ' : ''}${x.title}`).join('; ');
-      if (!(await uiConfirm(`${tr('Remove')} ${bits.join(' ' + tr('and') + ' ')}? ${tr('The best copy is kept, playlists and likes move to it, and the extra files are deleted from disk.')}${names ? `\n\n${names}` : ''}`))) { setDedupe.disabled = false; return; }
+      if (!(await uiConfirm(`${tr('Remove')} ${bits.join(' ' + tr('and') + ' ')}? ${tr('The best copy is kept, playlists and likes move to it, a row that shares one of your playlists is left alone, and the audio files stay on disk.')}${names ? `\n\n${names}` : ''}`))) { setDedupe.disabled = false; return; }
       const r = await api('/api/maintenance/dedupe', { method: 'POST' });
-      maint(`Duplicates: ${r.removed} track${r.removed === 1 ? '' : 's'} merged, ${r.files} file${r.files === 1 ? '' : 's'} removed`, 'ok');
+      maint(`Duplicates: ${r.removed} track${r.removed === 1 ? '' : 's'} merged${r.kept ? `, ${r.kept} left alone (shared playlist)` : ''}; ${r.files} file row${r.files === 1 ? '' : 's'} dropped, audio kept on disk`, 'ok');
       state.allTracks = null;
       bustCache();
     } catch (e) { maint(`Could not remove duplicates: ${e.message || 'unknown'}`, 'bad'); }

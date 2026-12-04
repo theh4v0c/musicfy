@@ -1,14 +1,26 @@
 # Changelog
 
+## 0.8.72 — 2026-12-04
+
+- **Removing duplicates can no longer delete the owner's music.** The tool merged a row into
+  its keeper and then **unlinked the duplicate's audio file**, which no database restore can
+  undo; and when both rows sat on the same playlist the entry was silently dropped.
+  - It now skips any duplicate that shares a playlist with its keeper, and never unlinks a
+    file: the row goes, the bytes stay. The answer reports how many rows were left alone.
+  - The button, the list item and both confirmations say exactly that.
+  - `bin/props.mjs` builds two identical rows on one playlist and asserts the tool deletes
+    neither row nor entry and leaves both files on disk; it also asserts the plan actually
+    reached them (`kept ≥ 1`), so the guard cannot pass by being skipped.
+
 ## 0.8.71 — 2026-12-04
 
-- **A boot pass no longer merges rows on its own.** `backfillDupKeys()` re-folded the identity
-  (`artist|title`) of *every* row, so rows deliberately distinct — a remaster, the same song on
-  another album, a new download beside an older catalogue row — collapsed onto one key, and the
-  merge that followed deleted the surplus rows **and the playlist entries pointing at them**.
+- **The boot pass no longer re-folds every identity.** `backfillDupKeys()` recomputed the
+  identity (`artist|title`) of *every* row, so rows deliberately distinct — a remaster, the same
+  song on another album, a new download beside an older catalogue row — collapsed onto one key,
+  and the merge that followed such a collision could delete the surplus rows **and the playlist
+  entries pointing at them**.
   - It now names only rows that have no key, never rewrites an existing one, and gives a taken
-    key a suffix (`… #2`) instead of claiming it. Nothing is merged, nothing is deleted.
-  - Merging is a review decision, not a startup action: there is no automatic merge path left.
+    key a suffix (`… #2`) instead of claiming it. Nothing is merged at startup.
   - `core/rowkey.js` holds the two pure functions; `bin/unit.mjs` asserts a keyed row is never
     renamed, that a plan never repeats a key, and that a second pass asks for nothing.
 

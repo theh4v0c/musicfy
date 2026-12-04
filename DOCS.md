@@ -760,6 +760,18 @@ recreated and the local core started or stopped — because `app.relaunch()` rac
 single-instance lock and the new process quit against the old one. If the remote is unreachable
 the dialog offers retry, local, or the browser.
 
+## Removing duplicates
+
+`POST /api/maintenance/duplicates` only previews; `POST /api/maintenance/dedupe` applies it.
+A group is the same folded artist and title, the same album (or one blank), and a length within
+3 s. Two rules make it safe to run:
+
+- a duplicate whose playlist memberships would be lost — the keeper is already on one of those
+  playlists — is **left alone** and counted in `kept`;
+- the tool never unlinks audio. It deletes the duplicate's row and file *row*; the bytes stay on
+  disk, where a later scan can adopt them again. A merge that removes a file cannot be undone
+  by restoring the database, and guessing wrong about two recordings costs the owner the music.
+
 ## Duplicate identities
 
 `dup_key` is `artist|title`, folded (`core/rowkey.js`). It is how a download finds the row it

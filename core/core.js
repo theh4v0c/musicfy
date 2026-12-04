@@ -2545,13 +2545,19 @@ function duplicatePlan() {
 }
 
 function applyDuplicatePlan(plan) {
-  const paths = [];
-  let removed = 0, filesRemoved = 0;
+  let removed = 0, filesRemoved = 0, kept = 0;
   db.exec('BEGIN');
   try {
     for (const g of plan.groups) {
       const keep = g.keep;
       for (const dupe of g.merge) {
+        // a merge moves playlist entries onto the keeper; when the keeper is already in one
+        // of those playlists the entry would be dropped, which is the owner's list changing
+        // under them. That row stays, and the plan says so.
+        const clash = db.prepare(`SELECT 1 FROM playlist_tracks d WHERE d.track_id=?
+          AND EXISTS (SELECT 1 FROM playlist_tracks k WHERE k.playlist_id=d.playlist_id AND k.track_id=?)`)
+          .get(dupe.id, keep.id);
+        if (clash) { kept += 1; continue; }
         const dupeFiles = db.prepare('SELECT id, path, COALESCE(external,0) external FROM files WHERE track_id=?').all(dupe.id);
         db.prepare('UPDATE OR IGNORE playlist_tracks SET track_id=? WHERE track_id=?').run(keep.id, dupe.id);
         db.prepare('DELETE FROM playlist_tracks WHERE track_id=?').run(dupe.id);
@@ -2562,13 +2568,12 @@ function applyDuplicatePlan(plan) {
         db.prepare('DELETE FROM resolutions WHERE track_id=?').run(dupe.id);
         db.prepare('DELETE FROM files WHERE track_id=?').run(dupe.id);
         db.prepare('DELETE FROM tracks WHERE id=?').run(dupe.id);
-        for (const f of dupeFiles) if (!f.external) paths.push(f.path);
+        filesRemoved += dupeFiles.length;
         removed += 1;
       }
     }
     for (const f of plan.extra) {
       db.prepare('DELETE FROM files WHERE id=?').run(f.id);
-      if (!f.external) paths.push(f.path);
       filesRemoved += 1;
     }
     db.exec('COMMIT');
@@ -2576,8 +2581,9 @@ function applyDuplicatePlan(plan) {
     try { db.exec('ROLLBACK'); } catch {}
     throw e;
   }
-  for (const p of paths) { try { fs.unlinkSync(p); } catch {} }
-  return { groups: plan.groups.length, removed, files: filesRemoved };
+  // The rows go; the audio stays. A duplicate tool that unlinks files cannot be undone by a
+  // database restore, and the wrong guess about two recordings costs the owner the music.
+  return { groups: plan.groups.length, removed, files: filesRemoved, kept };
 }
 
 const loginAttempts = new Map();

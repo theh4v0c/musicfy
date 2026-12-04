@@ -323,3 +323,40 @@ test('remote: a command carries what to play, and an unknown verb is refused', {
   assert.equal(last.tracks[0].title, 'Seven');
   assert.equal(last.index, 0, 'an index past the end is clamped to the last row');
 });
+
+test('duplicate removal keeps a row that shares a playlist, and keeps the audio', { skip }, async () => {
+  const db = new DatabaseSync(dbPath);
+  const now = Date.now();
+  const ins = db.prepare(`INSERT INTO tracks (uid,dup_key,title,artist,album,duration,added_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?)`);
+  const a = Number(ins.run('props|dup|a', 'props dup|a', 'Props Duplicate', 'Props', 'Tests', 200, now, now).lastInsertRowid);
+  const b = Number(ins.run('props|dup|b', 'props dup|b', 'Props Duplicate', 'Props', 'Tests', 200, now, now).lastInsertRowid);
+  const fa = path.join(home, 'owned', 'props-a.m4a');
+  const fb = path.join(home, 'owned', 'props-b.m4a');
+  fs.writeFileSync(fa, 'a');
+  fs.writeFileSync(fb, 'b');
+  const file = db.prepare("INSERT INTO files (track_id,path,tier,size,added_at) VALUES (?,?,'owned',1,?)");
+  file.run(a, fa, now);
+  file.run(b, fb, now);
+  const pl = db.prepare('SELECT id FROM playlists LIMIT 1').get();
+  if (pl) {
+    const pos = db.prepare('SELECT COALESCE(MAX(position),-1)+1 p FROM playlist_tracks WHERE playlist_id=?').get(pl.id).p;
+    const row = db.prepare('INSERT INTO playlist_tracks (playlist_id,track_id,position,added_at) VALUES (?,?,?,?)');
+    row.run(pl.id, a, pos, now);
+    row.run(pl.id, b, pos + 1, now);
+  }
+  db.close();
+
+  const r = await fetch(core.base + '/api/maintenance/dedupe', { method: 'POST' });
+  assert.ok(r.status < 500, `dedupe answered ${r.status}`);
+  const report = await r.json().catch(() => ({}));
+  assert.ok(Number(report.kept) >= 1, 'the plan reached these rows and left them alone');
+
+  const after = new DatabaseSync(dbPath, { readOnly: true });
+  assert.equal(after.prepare('SELECT COUNT(*) c FROM tracks WHERE id IN (?,?)').get(a, b).c, 2, 'a row on the same playlist is not deleted');
+  if (pl) {
+    assert.equal(after.prepare('SELECT COUNT(*) c FROM playlist_tracks WHERE track_id IN (?,?)').get(a, b).c, 2, 'no playlist entry was dropped');
+  }
+  after.close();
+  assert.ok(fs.existsSync(fa) && fs.existsSync(fb), 'the tool never unlinks the audio');
+});
