@@ -760,6 +760,13 @@ recreated and the local core started or stopped — because `app.relaunch()` rac
 single-instance lock and the new process quit against the old one. If the remote is unreachable
 the dialog offers retry, local, or the browser.
 
+## Metadata values
+
+A year is stored as four digits. `cleanYear` (`core/rowkey.js`) takes `2026.0`, `2026.4` and
+`2026-01-09` to `2026`, rejects anything outside 1000–3000, and is applied at `upsertTrack`
+and in the bulk edit. The boot repair rewrites rows that already hold a decimal or a date, and
+`core/tagwrite.js` writes `TDRC` from the same four digits, so a float cannot reach a file.
+
 ## Removing duplicates
 
 `POST /api/maintenance/duplicates` only previews; `POST /api/maintenance/dedupe` applies it.

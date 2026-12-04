@@ -4,9 +4,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 const require = createRequire(import.meta.url);
 const H = require('../core/harmonic.js');
 const RK = require('../core/rowkey.js');
+const TW = require('../core/tagwrite.js');
 const A = require('../core/agent.js');
 const G = require('../core/genre.js');
 const L = require('../core/ladder.js');
@@ -721,4 +725,28 @@ test('identity: a row with a key is never renamed, and no two rows share one', a
   // idempotent: running it again on the result asks for nothing
   assert.deepEqual(RK.planKeys(rows.map((r) => ({ ...r, key: (plan.find((p) => p.id === r.id) || {}).key || r.key }))), []);
   assert.equal(RK.dupKeyOf('Beyoncé', 'Halo - Remastered 2011'), RK.dupKeyOf('BEYONCE', 'Halo'));
+});
+
+/* A year reached the interface and the ID3 TDRC frame as "2026.0", because one source
+ * handed back a float rendered as text and nothing normalised it. */
+test('year: four digits at every write, whatever the source sent', async () => {
+  assert.equal(RK.cleanYear('2026.0'), '2026');
+  assert.equal(RK.cleanYear('2026.00'), '2026');
+  assert.equal(RK.cleanYear(2026.4), '2026');
+  assert.equal(RK.cleanYear('2026-01-09'), '2026');
+  assert.equal(RK.cleanYear(' 1999 '), '1999');
+  assert.equal(RK.cleanYear(''), null);
+  assert.equal(RK.cleanYear(null), null);
+  assert.equal(RK.cleanYear('nope'), null);
+  assert.equal(RK.cleanYear('26'), null, 'a two-digit year is not a year');
+  assert.equal(RK.cleanYear(0), null);
+  // and the tag writer cannot put a decimal into TDRC either
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mftag-'));
+  const file = path.join(dir, 'x.mp3');
+  fs.writeFileSync(file, Buffer.concat([Buffer.from('ID3\x04\x00\x00\x00\x00\x00\x00', 'latin1'), Buffer.alloc(2048, 1)]));
+  TW.writeTags(file, { title: 'T', artist: 'A', year: '2026.0', bpm: 128.0001 });
+  const buf = fs.readFileSync(file);
+  assert.ok(buf.includes(Buffer.from('2026')), 'the year is written');
+  assert.ok(!buf.includes(Buffer.from('2026.0')), 'no decimal reaches the frame');
+  fs.rmSync(dir, { recursive: true, force: true });
 });

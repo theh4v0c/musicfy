@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.74 — 2026-12-04
+
+- **A year is four digits, not `2026.0`.** A source handed back a float rendered as text and
+  nothing normalised it, so the row, the metadata editor and the ID3 `TDRC` frame carried
+  `2026.0` (and a full date would have carried `2026-01-09`).
+  - `cleanYear` in `core/rowkey.js` is applied at `upsertTrack` — the one place every ingest
+    path shares — and in the bulk metadata edit.
+  - A boot repair rewrites years already stored that way (`[0-9][0-9][0-9][0-9].[0-9]*` or a
+    date) to their first four digits, and logs how many it fixed.
+  - `tagwrite` writes `TDRC` from those four digits, so a bad value can no longer reach a file.
+  - `bin/unit.mjs` covers `2026.0`, `2026.00`, `2026.4`, `2026-01-09`, ` 1999 `, `26`, `nope`
+    and 0, and asserts the written frame contains `2026` and not `2026.0`.
+
 ## 0.8.73 — 2026-12-04
 
 - **A track that cannot play no longer stops the queue.** Three things stopped it: a row with

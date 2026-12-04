@@ -174,6 +174,14 @@ try {
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 try { db.exec('ALTER TABLE jobs ADD COLUMN progress REAL DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE jobs ADD COLUMN updated_at INTEGER'); } catch {}
+// repair: a year stored as a decimal ("2026.0") or a full date; four digits is the contract
+try {
+  const bad = db.prepare("SELECT COUNT(*) c FROM tracks WHERE year GLOB '[0-9][0-9][0-9][0-9].[0-9]*' OR year GLOB '[0-9][0-9][0-9][0-9]-*'").get().c;
+  if (bad) {
+    db.prepare("UPDATE tracks SET year=substr(year,1,4) WHERE year GLOB '[0-9][0-9][0-9][0-9].[0-9]*' OR year GLOB '[0-9][0-9][0-9][0-9]-*'").run();
+    log('repair', `normalised ${bad} year value(s)`);
+  }
+} catch {}
 // repair: millisecond timestamps written into seconds columns (rendered as year 58853)
 try { db.prepare('UPDATE tracks SET added_at=CAST(added_at/1000 AS INTEGER) WHERE added_at > 100000000000').run(); } catch {}
 try { db.prepare('UPDATE tracks SET updated_at=CAST(updated_at/1000 AS INTEGER) WHERE updated_at > 100000000000').run(); } catch {}
@@ -210,7 +218,7 @@ setTimeout(() => {
 
 // one row per artist + title: album differences must not create twins
 try { db.exec('ALTER TABLE tracks ADD COLUMN dup_key TEXT'); } catch {}
-const { dupKeyOf, planKeys } = require('./rowkey');
+const { dupKeyOf, planKeys, cleanYear } = require('./rowkey');
 /* Fill the identity of rows that have none. It never rewrites an existing key and never
  * merges: folding every row again with a coarser rule collided rows that were deliberately
  * distinct, and the merge that followed deleted rows and the playlist entries pointing at
@@ -317,6 +325,8 @@ const uidOf = (a, al, t) =>
 // ---------- helpers ----------
 function upsertTrack({ title, artist, album, year, duration, format, spotify_id, track_no, disc_no }) {
   const dupKey = dupKeyOf(artist, title);
+  // the one place every ingest path shares: a year is stored as four digits, never "2026.0"
+  year = cleanYear(year);
   const existing = db.prepare('SELECT id FROM tracks WHERE dup_key=?').get(dupKey);
   if (existing) {
     // fill in blanks on the row we already have instead of creating a second one
@@ -3896,8 +3906,7 @@ const server = http.createServer(async (req, res) => {
         const params = [];
         if (b.album !== undefined) { sets.push('album=?'); params.push(String(b.album || '').trim().slice(0, 200) || null); }
         if (b.year !== undefined) {
-          const y = b.year === '' || b.year === null ? null : Math.trunc(Number(b.year));
-          sets.push('year=?'); params.push(y && y >= 1900 && y <= new Date().getFullYear() + 1 ? String(y) : null);
+          sets.push('year=?'); params.push(cleanYear(b.year));
         }
         if (b.genre !== undefined) { sets.push('genre=?'); params.push(String(b.genre || '').trim() || null); }
         if (b.genre_family !== undefined) { sets.push('genre_family=?'); params.push(String(b.genre_family || '').trim() || null); }

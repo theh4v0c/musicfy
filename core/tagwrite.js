@@ -138,7 +138,9 @@ function writeTags(filePath, meta, opts = {}) {
   if (meta.artist) frames.push(textFrame('TPE1', meta.artist));
   if (meta.album) frames.push(textFrame('TALB', meta.album));
   if (meta.genre) frames.push(textFrame('TCON', meta.genre));
-  if (meta.year) frames.push(textFrame('TDRC', String(meta.year)));
+  // TDRC is a year: four digits, never the "2026.0" a float would render
+  const y = meta.year == null ? null : String(meta.year).trim().match(/^([0-9]{4})/);
+  if (y) frames.push(textFrame('TDRC', y[1]));
   if (meta.bpm) frames.push(textFrame('TBPM', String(Math.round(meta.bpm))));
   if (meta.key) frames.push(textFrame('TKEY', String(meta.key)));
   const trak = buildTraktorBinary(meta);
