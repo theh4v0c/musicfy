@@ -321,6 +321,15 @@ function ctxRename(t) {
   });
 }
 
+/* iOS reports the layout viewport in innerHeight, and the browser's own bars sit on top of
+ * it: a sheet clamped to innerHeight loses its last rows behind the toolbar. visualViewport
+ * is what the person can actually see. */
+function ctxViewport() {
+  const vv = window.visualViewport;
+  if (vv) return { top: vv.offsetTop, height: vv.height, width: vv.width, left: vv.offsetLeft };
+  return { top: 0, height: window.innerHeight, width: window.innerWidth, left: 0 };
+}
+
 function openCtx(t, x, y) {
   if (state.kidsOn) return;
   markCtxOpen();
@@ -359,22 +368,39 @@ function openCtx(t, x, y) {
   m.classList.add('goo');
 }
 // keep the sheet fully on screen, even when it is taller than the space below the finger
+let ctxAt = { x: 0, y: 0 };
 function placeCtx(x, y) {
   const m = $('ctx');
   if (!m) return;
+  ctxAt = { x, y };
+  const vp = ctxViewport();
   // desktop has a transport docked at the bottom: a menu that ends under it looks cut
   const bar = document.querySelector('.playerbar');
   const dock = bar && getComputedStyle(bar).display !== 'none' ? bar.offsetHeight : 0;
-  const floor = innerHeight - dock - 8;
+  // the visible bottom, not the layout bottom: on iOS the toolbar covers the difference
+  const top = vp.top + 8;
+  const floor = vp.top + vp.height - dock - 8;
   const r = m.getBoundingClientRect();
-  const maxH = Math.max(160, floor - 8);
+  const maxH = Math.max(140, floor - top);
   m.style.maxHeight = maxH + 'px';
   const h = m.getBoundingClientRect().height;
-  m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
-  m.style.top = Math.max(8, Math.min(y, floor - h)) + 'px';
+  m.style.left = Math.max(8, Math.min(x, vp.left + vp.width - r.width - 8)) + 'px';
+  m.style.top = Math.max(top, Math.min(y, floor - h)) + 'px';
   // tell the reader there is more when the list is taller than the space
   m.classList.toggle('scrolls', m.scrollHeight > m.clientHeight + 1);
 }
+
+/* the address bar collapses and the keyboard opens after the sheet is placed; both change
+ * the visible viewport without resizing the layout one */
+(function bindCtxViewport() {
+  const again = () => {
+    const m = document.getElementById('ctx');
+    if (m && m.classList.contains('open')) placeCtx(ctxAt.x, ctxAt.y);
+  };
+  const vv = window.visualViewport;
+  if (vv) { vv.addEventListener('resize', again); vv.addEventListener('scroll', again); }
+  window.addEventListener('orientationchange', () => setTimeout(again, 250));
+})();
 
 function closeCtx(force = false) {
   const el = $('ctx');
@@ -7770,12 +7796,40 @@ function pickFiles(accept, onFiles, { directory = false } = {}) {
   inp.click();
 }
 
+/* iPhone photos are HEIC unless the input asks for a JPEG: iOS transcodes for the picker
+ * when the accepted type is image/jpeg, and ffmpeg on a server cannot read HEIC. */
 async function uploadTrackCover(id) {
-  pickFile('image/*', async (file) => {
-    const r = await fetch(`/api/tracks/${id}/cover`, { method: 'POST', body: file });
-    if (r.ok) { state.artV = Date.now(); toast('Cover updated'); refreshView(); }
-    else toast('Cover upload failed');
+  pickFile('image/jpeg,image/png', async (file) => {
+    const pp = progressPill('Uploading cover…');
+    try {
+      const body = await asJpeg(file);
+      const r = await fetch(`/api/tracks/${id}/cover`, { method: 'POST', body });
+      const out = await r.json().catch(() => ({}));
+      pp.done();
+      if (r.ok) { state.artV = Date.now(); toast('Cover updated'); refreshView(); return; }
+      toast(out.error ? `Cover upload failed: ${out.error}` : 'Cover upload failed', 6000);
+    } catch (e) {
+      pp.done();
+      toast(`Cover upload failed: ${(e && e.message) || 'unknown'}`, 6000);
+    }
   });
+}
+
+/* anything the canvas can decode goes up as a JPEG: a HEIC the picker did not transcode,
+ * a huge camera photo, a PNG with transparency */
+async function asJpeg(file) {
+  if (!file) throw new Error('no file');
+  if (/^image\/(jpeg|png)$/i.test(file.type) && file.size <= 6 * 1024 * 1024) return file;
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) return file;
+  const side = Math.min(1200, Math.max(bitmap.width, bitmap.height));
+  const scale = side / Math.max(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
+  return blob || file;
 }
 
 async function uploadPlaylistCover(pid) {

@@ -760,6 +760,18 @@ recreated and the local core started or stopped — because `app.relaunch()` rac
 single-instance lock and the new process quit against the old one. If the remote is unreachable
 the dialog offers retry, local, or the browser.
 
+## Covers
+
+`POST /api/tracks/:id/cover` (and the playlist equivalent) stream the body to `ffmpeg`, which
+scales it to a 600 px JPEG in `data/covers/`. The server cannot read HEIC, so the picker asks
+for `image/jpeg,image/png` — iOS transcodes a HEIC photo for that request — and the client
+re-encodes anything else through a canvas before uploading. A failure returns
+`{ "error": "that image could not be read" }`, which the toast shows verbatim.
+
+The context sheet is clamped to `visualViewport` (falling back to `innerHeight`), not to the
+layout viewport: on iOS the browser's bars cover the difference, and a sheet sized to
+`innerHeight` loses its last rows.
+
 ## Metadata values
 
 A year is stored as four digits. `cleanYear` (`core/rowkey.js`) takes `2026.0`, `2026.4` and

@@ -134,7 +134,7 @@ main.main { grid-area: main; display: flex; flex-direction: column; overflow: hi
 .onb { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px;
   background: radial-gradient(120% 80% at 50% -10%, rgba(255,92,57,.12), rgba(8,8,10,0) 60%), rgba(6,6,7,.88);
   backdrop-filter: blur(10px); }
-.onb-card { width: min(600px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+.onb-card { width: min(600px, 100%); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); display: flex; flex-direction: column;
   background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--r-xl);
   box-shadow: 0 40px 120px rgba(0,0,0,.65); overflow: hidden; animation: onb-in .22s ease-out; }
 @keyframes onb-in { from { opacity: 0; transform: translateY(10px) scale(.99); } }
@@ -757,7 +757,7 @@ main.main { transition: margin-right .18s ease; }
 /* context menu + toasts */
 #ctx-bg { position: fixed; inset: 0; z-index: 59; background: transparent; touch-action: none; }
 .ctx { position: fixed; z-index: 60; background: var(--bg-elev2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px; min-width: 220px;
-  max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain;
+  max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain;
   box-shadow: 0 16px 50px rgba(0,0,0,.6); display: none; }
 .ctx.open { display: block; }
 .ctx.scrolls { box-shadow: 0 16px 50px rgba(0,0,0,.6), inset 0 -22px 18px -18px rgba(0,0,0,.9); }

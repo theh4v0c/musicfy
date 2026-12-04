@@ -505,3 +505,31 @@ test('a row that cannot play does not stop the queue', { skip }, async () => {
     assert.ok(out.owned, `playback moved past the unplayable row (landed on ${out.title})`);
   });
 });
+
+test('the track menu stays inside the visible viewport', { skip }, async () => {
+  // a short screen is where the last items used to fall behind the browser's toolbar
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 480 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${core.base}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1200);
+    const out = await page.evaluate(async () => {
+      const tracks = await fetch('/api/tracks').then((r) => r.json());
+      const t = tracks.find((x) => x.owned) || tracks[0];
+      openCtx(t, 10, window.innerHeight - 20);
+      await new Promise((r) => setTimeout(r, 250));
+      const m = document.getElementById('ctx');
+      const r = m.getBoundingClientRect();
+      const vv = window.visualViewport;
+      return {
+        top: Math.round(r.top),
+        bottom: Math.round(r.bottom),
+        vBottom: Math.round((vv ? vv.offsetTop + vv.height : window.innerHeight)),
+        scrolls: m.classList.contains('scrolls'),
+      };
+    });
+    assert.ok(out.top >= 0, `menu starts at ${out.top}`);
+    assert.ok(out.bottom <= out.vBottom + 1, `menu ends at ${out.bottom}, viewport at ${out.vBottom}`);
+    assert.ok(out.scrolls, 'a menu taller than the space says it scrolls');
+  } finally { await ctx.close(); }
+});

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.75 — 2026-12-04
+
+- **Change cover works from an iPhone.** The picker handed over the photo as HEIC, and the
+  server cannot decode HEIC: it answered `400 that image could not be read`, so the cover never
+  changed. The input now asks for `image/jpeg,image/png` (iOS transcodes for the picker), an
+  oversized or unusual image is re-encoded through a canvas first, and a failure shows the
+  server's own reason instead of "Cover upload failed".
+  - Proven against the server: PNG `200 {"ok":true}`, HEIC `400 that image could not be read`.
+- **The track menu stays inside what the screen shows.** It was clamped to `innerHeight`, which
+  on iOS includes the area behind the browser's bars, so its first and last items fell off a
+  short screen — "Change cover" was above the visible list. It now clamps to `visualViewport`,
+  re-places itself when the toolbar collapses or the phone rotates, and `dvh` is the CSS
+  fallback. `bin/props-dom.mjs` opens it at the bottom of a 390×480 screen and asserts both
+  edges are visible and that a taller menu says it scrolls.
+
 ## 0.8.74 — 2026-12-04
 
 - **A year is four digits, not `2026.0`.** A source handed back a float rendered as text and
