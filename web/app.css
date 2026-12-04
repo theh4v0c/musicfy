@@ -2089,3 +2089,16 @@ button.mast-fact:hover b { color: var(--fg); }
 /* a toast must not land on the remote bar: raise the stack while the bar is up */
 body.has-remote .toasts { bottom: calc(132px + var(--safe-bottom, 0px)); }
 @media (max-width: 920px) { body.has-remote .toasts { bottom: calc(190px + var(--safe-bottom, 0px)); } }
+
+/* the one tap a browser requires before a page may start audio on its own */
+.gesture-pill { position: fixed; left: 50%; transform: translateX(-50%); z-index: 48;
+  bottom: calc(74px + var(--safe-bottom, 0px)); border: 0; border-radius: var(--r-pill);
+  background: var(--acc); color: var(--bg); font: inherit; font-size: 12.5px; font-weight: 600;
+  padding: 9px 16px; cursor: pointer; box-shadow: 0 10px 26px rgba(0,0,0,.5); }
+.gesture-pill[hidden] { display: none; }
+@media (max-width: 920px) { .gesture-pill { bottom: calc(64px + var(--safe-bottom, 0px) + 64px); } }
+
+/* kids mode is not a place for the shop's remote: it is adult chrome, and its 32px
+   transport buttons are the size the 44px rule refuses */
+body.kids #remote-bar,
+body.kids #gesture-pill { display: none !important; }

@@ -483,3 +483,25 @@ test('kids mode keeps 44px targets and no adult chrome', { skip }, async () => {
     assert.equal(m.gear, false, 'the adult settings gear is visible in kids mode');
   } finally { await ctx.close(); }
 });
+
+test('a row that cannot play does not stop the queue', { skip }, async () => {
+  await phone(async (page) => {
+    const out = await page.evaluate(async () => {
+      const tracks = await fetch('/api/tracks').then((r) => r.json());
+      const owned = tracks.filter((t) => t.owned);
+      const dead = tracks.find((t) => !t.owned && !t.streamable);
+      if (!dead || owned.length < 2) return { skipped: true };
+      playList([dead, owned[0], owned[1]], 0, false, 'props');
+      await new Promise((r) => setTimeout(r, 5000));
+      return {
+        title: state.current && state.current.title,
+        owned: !!(state.current && state.current.owned),
+        playing: !audio.paused,
+      };
+    });
+    if (out.skipped) return;
+    // the staged home has no audio of its own, so "a row with audio" is the reachable
+    // assertion: what matters is that the player did not stay on the row that failed
+    assert.ok(out.owned, `playback moved past the unplayable row (landed on ${out.title})`);
+  });
+});

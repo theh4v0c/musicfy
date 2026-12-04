@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.73 — 2026-12-04
+
+- **A track that cannot play no longer stops the queue.** Three things stopped it: a row with
+  no stored audio (it queued a download and then sat there), a run of failures, and the player
+  bar printing `error: …` while nothing played.
+  - A missing file still queues its download, and now the queue moves to the next track.
+  - Five failed tracks in a row is treated as the source being down: playback stops and says
+    so, instead of spinning through the library.
+  - The failure counter resets when audio actually plays, not when `play()` is merely called.
+  - Verified in the browser: a queue of `[no audio, owned, owned]` ends on an owned row with
+    the queue intact.
+- **One tap when the browser refuses to start audio.** A page nobody has touched cannot start
+  sound by itself, and a remote cannot lend it a click. When a play is refused with
+  `NotAllowedError` the device shows **Tap to start playback**; one tap resumes the queue and
+  the pill disappears as soon as audio is running. Verified by forcing the rejection.
+- Kids mode hides the remote bar and that pill: adult chrome, and its 32 px transport buttons
+  are below the 44 px the kids page keeps.
+
 ## 0.8.72 — 2026-12-04
 
 - **Removing duplicates can no longer delete the owner's music.** The tool merged a row into

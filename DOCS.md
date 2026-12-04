@@ -811,6 +811,21 @@ Play next / Add to queue queue there. Starting audio on this device ends the mod
 Nothing is written to the database: a restart means the bar disappears until a device plays
 again, which is the honest state — the app does not own a speaker.
 
+## When a track cannot play
+
+A row may have no stored audio (a catalogue row, a failed download) or a stream that has
+expired. The player treats that as one track's problem:
+
+- a 404 from `/api/stream/:id` corrects the row, queues the download, and the queue advances;
+- the same source is re-resolved once before a stream is declared dead;
+- five failures in a row is read as the source being down, and playback stops with that
+  message rather than walking the whole library;
+- the counter resets on `playing`, not on `play()`, so a repeated failure does not reset it.
+
+A browser refuses to start audio on a page nobody has interacted with, and a command from
+another device carries no gesture. The player catches `NotAllowedError` and shows **Tap to
+start playback**; that tap is the only thing a fresh page needs.
+
 ## Queue
 
 The queue panel has **Clear** next to the count. It drops everything waiting, keeps the track

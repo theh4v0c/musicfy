@@ -6682,7 +6682,12 @@ function startAudio(i, src, opts = {}) {
   const p = audio.play();
   // a locked iPhone can refuse the new source with NotAllowedError. Record it, and let
   // the unlock handler retry: silently ignoring the rejection hid the whole failure.
-  if (p && p.catch) p.catch((e) => logPlay('play-blocked', { id: t.id, why: (e && e.name) || 'error' }));
+  if (p && p.catch) p.catch((e) => {
+    logPlay('play-blocked', { id: t.id, why: (e && e.name) || 'error' });
+    // a device that has not been touched yet cannot start audio on its own; a remote
+    // cannot lend it a gesture, so ask for the one tap that unlocks the page
+    if (e && e.name === 'NotAllowedError') showGesturePill();
+  });
   // do not log a play the moment it starts: wait until it is genuinely being listened to
   state._listenTrack = t;
   state._listenLogged = false;
@@ -7047,6 +7052,26 @@ function pollRemoteCommands() {
   }).catch(() => {});
 }
 
+/* A page nobody has touched cannot start audio by itself; a remote cannot lend it a click.
+ * The pill is the one tap, and it disappears as soon as sound is actually coming out. */
+function showGesturePill() {
+  const pill = document.getElementById('gesture-pill');
+  if (pill) pill.hidden = false;
+}
+
+function bindGesturePill() {
+  const pill = document.getElementById('gesture-pill');
+  if (!pill) return;
+  pill.textContent = tr('Tap to start playback');
+  pill.onclick = () => {
+    pill.hidden = true;
+    if (!state.current) { toast(tr('Nothing to play yet'), 3000); return; }
+    if (!audio.getAttribute('src')) playAt(state.qi);
+    else audio.play().catch(() => showGesturePill());
+  };
+}
+bindGesturePill();
+
 function paintRemoteBar(st) {
   const bar = document.getElementById('remote-bar');
   if (!bar) return;
@@ -7253,9 +7278,11 @@ audio.addEventListener('error', async () => {
       // the row claimed audio that is no longer there: correct the view instead of lying
       bustCache();
       state.allTracks = null;
-      toast(`No audio stored for ${t.title || 'this track'}. It has been queued for download.`, 7000);
+      toast(`No audio stored for ${t.title || 'this track'}. It has been queued for download.`, 5000);
       fetch(`/api/tracks/${t.id}/download`, { method: 'POST' }).catch(() => {});
       setTimeout(() => { try { refreshView(); } catch {} }, 600);
+      // a missing file is one track's problem: the rest of the list still plays
+      if (state._wantPlaying) setTimeout(() => nextTrack(), 800);
       return;
     }
   }
@@ -7263,7 +7290,14 @@ audio.addEventListener('error', async () => {
   const failed = state.current;
   const tried = state._failed || (state._failed = new Set());
   if (failed && failed.id) tried.add(failed.id);
-  if (tried.size > 4) { tried.clear(); toast('Several tracks could not play', 4000); return; }
+  if (tried.size > 4) {
+    // five in a row: the source is down, not the track. Stop honestly instead of spinning.
+    tried.clear();
+    state._wantPlaying = false;
+    audio.pause();
+    toast(tr('Playback stopped: several tracks in a row could not be played'), 6000);
+    return;
+  }
   toast(`Skipping ${(failed && failed.title ? failed.title : 'track')}`, 2500);
   setTimeout(() => { nextTrack(); }, 400);
 });
@@ -7271,7 +7305,6 @@ audio.addEventListener('error', async () => {
 audio.addEventListener('play', () => {
   state._wantPlaying = true; setPlayIcons(true); paintRows();
   if (window.musicfyDesktop) window.musicfyDesktop.setPlaying(true);
-  if (state._failed) state._failed.clear();
   logPlay('play', { id: state.current && state.current.id, hidden: document.hidden });
 });
 audio.addEventListener('pause', () => {
@@ -7315,12 +7348,17 @@ audio.addEventListener('ended', () => {
   advanceAtEnd();
 });
 audio.addEventListener('waiting', () => { setStatus('Buffering'); armStallRecovery(); });
-audio.addEventListener('playing', () => { setStatus(null); if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; } });
+audio.addEventListener('playing', () => {
+  setStatus(null);
+  if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+  if (state._failed) state._failed.clear();
+  const pill = document.getElementById('gesture-pill');
+  if (pill) pill.hidden = true;
+});
 audio.addEventListener('stalled', () => { setStatus('Reconnecting'); armStallRecovery(); });
 audio.addEventListener('pause', () => { if (!audio.ended) setStatus(null); });
 audio.addEventListener('error', () => {
   logPlay('error', { id: state.current && state.current.id, code: audio.error && audio.error.code });
-  if (state.current) $('pb-title').textContent = `error: ${state.current.title}`;
   // a server that closes the socket at the end of a track surfaces as a media error.
   // Treat it as the end rather than stranding the queue on that track.
   const nearEnd = audio.duration && Number.isFinite(audio.duration) && audio.currentTime >= audio.duration - 1;
