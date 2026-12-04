@@ -34,6 +34,7 @@ fs.writeFileSync(path.join(home, 'data', 'settings.json'), JSON.stringify({
   display_name: 'Rui', email: '', country: 'BR', timezone: 'America/Sao_Paulo',
   taste_genres: 'techno, house, metal', taste_avoid: 'reggaeton',
   onboarding_done: true, onboarding_step: 99, ui_tier: 'dj', key_format: 'camelot',
+  // a fictional name; the screenshots are public and must never carry a real child's name
   kids_name: 'Lia', kids_age: '7 to 10',
 }));
 
