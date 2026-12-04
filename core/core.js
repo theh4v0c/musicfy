@@ -21,6 +21,7 @@ const queryEngine = require('./query');
 const llm = require('./llm');
 const { ringPick } = require('./greeting');
 const { deriveMeta, chooseSource } = require('./meta');
+const season = require('./season');
 const release = require('./release');
 const { fold, foldLower } = require('./text');
 const storefront = require('./storefront');
@@ -753,6 +754,50 @@ function soundcloudFallbackDownload(b, dir, finish, ingestDownloaded, setProgres
   soundcloud.trackInfo(`https://api.soundcloud.com/tracks/${m[1]}`)
     .then((t) => (t && t.permalink_url ? run(t.permalink_url) : finish('error', 'soundcloud track has no permalink')))
     .catch((e) => finish('error', `soundcloud resolve: ${String(e.message).slice(0, 120)}`));
+}
+
+/* A date-bounded season filter. Read once per request and passed down: a filter over the whole
+ * library must not re-read the settings file per row. */
+let seasonCache = { at: 0, ids: null, until: null };
+function contentFilter() {
+  let lock = null;
+  try { lock = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')).content_filter || null; } catch { return null; }
+  if (!season.active(lock)) return lock;
+  // The allowed set: audio on disk, and either a Christmas name or membership in a playlist
+  // the family named for Christmas. Rebuilt at most once a minute.
+  if (!seasonCache.ids || Date.now() - seasonCache.at > 60000 || seasonCache.until !== lock.until) {
+    const block = new Set((lock.block || []).map(Number));
+    const owned = db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.genre, t.genre_family, 1 AS owned,
+        COALESCE(s.plays, 0) AS plays
+      FROM tracks t JOIN files f ON f.track_id=t.id AND f.tier='owned'
+      LEFT JOIN track_stats s ON s.track_id=t.id`).all();
+    const pls = db.prepare('SELECT id, name FROM playlists').all().filter((p) => season.isSeasonal({ title: p.name }));
+    const inPl = new Set();
+    for (const p of pls) for (const r of db.prepare('SELECT track_id FROM playlist_tracks WHERE playlist_id=?').all(p.id)) inPl.add(r.track_id);
+    // one version of each song: the one this family plays most, then the older row
+    const best = new Map();
+    for (const t of owned) {
+      if (!season.usable(t)) continue;
+      // the name has to say Christmas (or New Year): a track filed in a Christmas playlist
+      // is not enough, which is how "PARTY" and "Holiday" by Madonna were being played
+      if (!season.isSeasonal(t)) continue;
+      if (block.has(Number(t.id))) continue;
+      const k = season.titleKey(t.title);
+      const cur = best.get(k);
+      if (!cur || t.plays > cur.plays || (t.plays === cur.plays && t.id < cur.id)) best.set(k, t);
+    }
+    const ids = new Set([...best.values()].map((t) => t.id));
+    seasonCache = { at: Date.now(), ids, until: lock.until || null };
+  }
+  return { ...lock, _ids: seasonCache.ids };
+}
+
+/* A recommendation list under the lock: only what may play now. Kept as its own function so
+ * every recommend call site gets the same treatment. */
+function filterPicks(out) {
+  const lock = contentFilter();
+  if (!season.active(lock) || !out || !Array.isArray(out.picks)) return out;
+  return { ...out, picks: out.picks.filter((p) => season.allows(lock, p)) };
 }
 
 // the free-text "keep out of picks" field, parsed once per call into real terms
@@ -2457,11 +2502,13 @@ const ALLOWED_ORIGINS = String(process.env.MUSICFY_ORIGINS || '').split(',').map
 
 // one definition of "the tracks in this playlist, in order", shared by both read routes
 function playlistRows(pid) {
-  return db.prepare(`SELECT t.*, (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable, pt.added_at date_added, f.bitrate, r.rung, r.quality
+  const rows = db.prepare(`SELECT t.*, (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable, pt.added_at date_added, f.bitrate, r.rung, r.quality
     FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id
     LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
     LEFT JOIN resolutions r ON r.track_id=t.id
     WHERE pt.playlist_id=? ORDER BY pt.position`).all(pid);
+  const lock = contentFilter();
+  return season.active(lock) ? rows.filter((r) => season.allows(lock, r)) : rows;
 }
 
 function dupFold(s) {
@@ -4394,13 +4441,13 @@ const server = http.createServer(async (req, res) => {
       // a seed lets an explicit refresh cut a different list from the same pool; without
       // one the answer is deterministic, which is what keeps a weekly playlist stable
       const seed = Number(u.searchParams.get('seed') || 0) || 0;
-      return json(res, 200, recommend.build(db, { days, limit, avoid: tasteAvoid(), includeChildren: tasteIncludeChildren(), seed }));
+      return json(res, 200, filterPicks(recommend.build(db, { days, limit, avoid: tasteAvoid(), includeChildren: tasteIncludeChildren(), seed })));
     }
     // Flow: one-tap infinite mix. discovery=0 (safe rotation) .. 100 (all unheard), genre optional.
     if (u.pathname === '/api/flow') {
       const genre = (u.searchParams.get('genre') || '').trim().toLowerCase();
       const discovery = Math.max(0, Math.min(100, Number(u.searchParams.get('discovery') || 30)));
-      const out = recommend.build(db, { days: 30, limit: 200, avoid: tasteAvoid(), includeChildren: tasteIncludeChildren() });
+      const out = filterPicks(recommend.build(db, { days: 30, limit: 200, avoid: tasteAvoid(), includeChildren: tasteIncludeChildren() }));
       let picks = out.picks;
       if (genre) picks = picks.filter((p) => `${p.genre_family || ''} ${p.genre || ''}`.toLowerCase().includes(genre));
       if (!picks.length) return json(res, 200, { count: 0, tracks: [], profile: out.profile });
@@ -4432,7 +4479,7 @@ const server = http.createServer(async (req, res) => {
         const jan1 = new Date(Date.UTC(now2.getUTCFullYear(), 0, 1));
         const week = Math.ceil((((now2 - jan1) / 86400000) + jan1.getUTCDay() + 1) / 7);
         const days = Math.min(Number(b.days || 30), 365);
-        const out = recommend.build(db, { days, limit: Math.min(Number(b.limit || 25), 100), excludePlaylisted: true, avoid: tasteAvoid(), includeChildren: tasteIncludeChildren() });
+        const out = filterPicks(recommend.build(db, { days, limit: Math.min(Number(b.limit || 25), 100), excludePlaylisted: true, avoid: tasteAvoid(), includeChildren: tasteIncludeChildren() }));
         const inAnyPlaylist = new Set(db.prepare('SELECT DISTINCT track_id id FROM playlist_tracks').all().map((r) => r.id));
         const picks = out.picks.filter((p) => !inAnyPlaylist.has(p.id));
         const name = `${recommendName(out.profile, picks)} · W${String(week).padStart(2, '0')}`;
@@ -5335,7 +5382,15 @@ const server = http.createServer(async (req, res) => {
       const tracks = db.prepare('SELECT COUNT(*) c FROM tracks').get().c;
       const owned = db.prepare(`SELECT COALESCE(SUM(size),0) s FROM files WHERE tier='owned'`).get().s;
       const listens = db.prepare('SELECT COUNT(*) c FROM listens').get().c;
-      return json(res, 200, { tracks, owned_bytes: owned, listens });
+      const lock = contentFilter();
+      let filterInfo = { active: season.active(lock), until: (lock && lock.until) || null, playable: null };
+      if (filterInfo.active) {
+        const rows = db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.genre, t.genre_family, 1 AS owned
+          FROM tracks t JOIN files f ON f.track_id=t.id AND f.tier='owned'
+          WHERE COALESCE(f.tier,'')='owned'`).all();
+        filterInfo.playable = rows.filter((r) => season.allows(lock, r)).length;
+      }
+      return json(res, 200, { tracks, owned_bytes: owned, listens, filter: filterInfo });
     }
 
     // library search, answered by the index instead of shipping the whole library to the
@@ -5377,7 +5432,8 @@ const server = http.createServer(async (req, res) => {
           WHERE lower(t.title) LIKE ? OR lower(t.artist) LIKE ? OR lower(t.album) LIKE ?
           ORDER BY t.title LIMIT ?`).all(like, like, like, limit);
       }
-      return json(res, 200, { tracks: rows, q: raw, limit });
+      const lock = contentFilter();
+      return json(res, 200, { tracks: season.active(lock) ? rows.filter((r) => season.allows(lock, r)) : rows, q: raw, limit });
     }
 
     if (u.pathname === '/api/tracks') {
@@ -5392,7 +5448,8 @@ const server = http.createServer(async (req, res) => {
         LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
         LEFT JOIN resolutions r ON r.track_id=t.id
         ORDER BY t.title`).all();
-      return json(res, 200, rows);
+      const lock = contentFilter();
+      return json(res, 200, season.active(lock) ? rows.filter((r) => season.allows(lock, r)) : rows);
     }
 
     // ---------- factory reset ----------
@@ -5611,6 +5668,11 @@ const server = http.createServer(async (req, res) => {
       const unplaylisted = db.prepare(`${sel} WHERE ${owned}
         AND COALESCE(s.npl,0) = 0
         ORDER BY ${freshAt} DESC, t.id DESC LIMIT 40`).all();
+      const lockD = contentFilter();
+      if (season.active(lockD)) {
+        const keep = (rows) => rows.filter((r) => season.allows(lockD, r));
+        return json(res, 200, { recent: keep(recent), deeper: keep(deeper), unplaylisted: keep(unplaylisted) });
+      }
       return json(res, 200, { recent, deeper, unplaylisted });
     }
 
@@ -5671,7 +5733,9 @@ const server = http.createServer(async (req, res) => {
         if (out.length) groups.push({ label: seed.artist, songs: out });
         if (groups.length >= 2) break;
       }
-      return json(res, 200, { groups });
+      // "outside your library" is not store-safe material: under the lock there is nothing
+      // outside it to offer
+      return json(res, 200, { groups: season.active(contentFilter()) ? [] : groups });
     }
 
     // track cover: embedded art served from cover cache
@@ -5709,12 +5773,13 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, db.prepare('SELECT track_id FROM likes ORDER BY created_at DESC').all());
     }
     if (u.pathname === '/api/likes/full') {
-      const rows = db.prepare(`SELECT t.*, (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable, f.bitrate, r.rung, r.quality FROM likes l
+      const lock0 = contentFilter();
+      const rows0 = db.prepare(`SELECT t.*, (f.id IS NOT NULL) AS owned, (t.src_id IS NOT NULL AND t.src_id != '') AS streamable, f.bitrate, r.rung, r.quality FROM likes l
         JOIN tracks t ON t.id=l.track_id
         LEFT JOIN files f ON f.id=(SELECT id FROM files WHERE track_id=t.id AND tier='owned' LIMIT 1)
         LEFT JOIN resolutions r ON r.track_id=t.id
         ORDER BY l.created_at DESC`).all();
-      return json(res, 200, rows);
+      return json(res, 200, season.active(lock0) ? rows0.filter((r) => season.allows(lock0, r)) : rows0);
     }
 
     // radio: same-artist first, then shared-playlist neighbors, all owned
@@ -5822,7 +5887,9 @@ const server = http.createServer(async (req, res) => {
         }
       }
       if (fam) kept.sort((a, b) => (a.genre_family === fam ? 0 : 1) - (b.genre_family === fam ? 0 : 1));
-      return json(res, 200, kept);
+      const lockR = contentFilter();
+      // a radio must not walk out of the lock: it is the queue's continuation
+      return json(res, 200, season.active(lockR) ? kept.filter((r) => season.allows(lockR, r)) : kept);
     }
 
     // playlist management
@@ -5942,7 +6009,19 @@ const server = http.createServer(async (req, res) => {
            WHERE pt.playlist_id=p.id) owned
         FROM playlists p ORDER BY p.name`).all();
       for (const r of rows) r.analysis_version = V;
-      return json(res, 200, rows);
+      const lock = contentFilter();
+      if (!season.active(lock)) return json(res, 200, rows);
+      // under the lock a playlist says how much of it can actually be played now, and a
+      // playlist with nothing playable is not offered at all
+      const allowed = new Set(db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.genre, t.genre_family,
+          f.id AS owned FROM tracks t
+          JOIN files f ON f.track_id=t.id AND f.tier='owned'`).all()
+        .filter((t) => season.allows(lock, t)).map((t) => t.id));
+      const members = db.prepare('SELECT playlist_id, track_id FROM playlist_tracks').all();
+      const count = new Map();
+      for (const m of members) if (allowed.has(m.track_id)) count.set(m.playlist_id, (count.get(m.playlist_id) || 0) + 1);
+      const keep = rows.filter((r) => count.get(r.id)).map((r) => ({ ...r, n_tracks: count.get(r.id), owned: count.get(r.id) }));
+      return json(res, 200, keep);
     }
 
     // where the audio for a track lives, so the desktop app can show it in the file manager
@@ -6401,6 +6480,13 @@ const server = http.createServer(async (req, res) => {
     const m2 = u.pathname.match(/^\/(?:api\/stream|offline-audio)\/(\d+)$/);
     if (m2) {
       const tid = Number(m2[1]);
+      const lock = contentFilter();
+      if (season.active(lock)) {
+        const meta = db.prepare('SELECT id,title,artist,album,genre,genre_family FROM tracks WHERE id=?').get(tid);
+        if (!season.allows(lock, meta ? { ...meta, owned: 1 } : null)) {
+          return json(res, 403, { error: 'the library is filtered to seasonal music right now' });
+        }
+      }
       const f = db.prepare(`SELECT path FROM files WHERE track_id=? AND tier='owned' LIMIT 1`).get(tid);
       if (!f || !fs.existsSync(f.path)) {
         const t = db.prepare('SELECT id, src_kind, src_id, src_url FROM tracks WHERE id=?').get(tid);
@@ -6773,6 +6859,12 @@ async function greetingPayload(res) {
             ...(fact.kind === 'stale' ? { album: fact.album, days: fact.days } : {}),
             ...(fact.kind === 'new' ? { count: fact.count, unheard: fact.unheard } : {}) }
         : null;
+      // the mast's button must not offer tracks the lock would refuse
+      const lockG = contentFilter();
+      if (action && season.active(lockG)) {
+        action.tracks = action.tracks.filter((t) => season.allows(lockG, t));
+        if (!action.tracks.length) action = null;
+      }
       const factOut = fact ? { kind: fact.kind, artist: fact.artist, album: fact.album, title: fact.title,
         at: fact.at, hhmm: fact.hhmm, days: fact.days, never: fact.never, total: fact.total,
         count: fact.count, unheard: fact.unheard, plays: fact.plays } : null;

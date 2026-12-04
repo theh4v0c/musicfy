@@ -13,6 +13,7 @@ const F = require('../core/folder.js');
 const LLM = require('../core/llm.js');
 const GR = require('../core/greeting.js');
 const META = require('../core/meta.js');
+const HOL = require('../core/season.js');
 const DZ = require('../core/deezer.js');
 
 const MINOR = { 1: 'G#', 2: 'D#', 3: 'A#', 4: 'F', 5: 'C', 6: 'G', 7: 'D', 8: 'A', 9: 'E', 10: 'B', 11: 'F#', 12: 'C#' };
@@ -670,4 +671,29 @@ test('the art track wins over the music video', () => {
   const track = { title: 'Galopa', artist: 'Sam i, Baby Tate, Mc Rd', duration: 149.71 };
   assert.equal(META.chooseSource([video, art], track).id, 'a');
   assert.equal(META.chooseSource([art, video], track).id, 'a');
+});
+
+test('the season filter names the season, not a word that contains it', () => {
+  assert.equal(HOL.isSeasonal({ title: 'All I Want for Christmas Is You' }), true);
+  assert.equal(HOL.isSeasonal({ title: 'Então É Natal' }), true);
+  assert.equal(HOL.isSeasonal({ album: 'A Carnegie Hall Christmas' }), true);
+  assert.equal(HOL.isSeasonal({ title: 'Noël Nouvelet' }), true);
+  // the false positive that put a remix in a Christmas playlist: "Natalie" is not "Natal"
+  assert.equal(HOL.isSeasonal({ title: 'Watermelon Sugar', artist: 'Banda Do Sul, Natalie Renoir' }), false);
+  assert.equal(HOL.isSeasonal({ title: 'Holiday', artist: 'Madonna' }), false);
+});
+
+test('the season filter expires on its date and only allows owned seasonal tracks', () => {
+  const lock = { on: true, until: '2026-12-26', block: [7] };
+  assert.equal(HOL.active(lock, Date.parse('2026-12-10T12:00:00Z')), true);
+  assert.equal(HOL.active(lock, Date.parse('2027-01-02T12:00:00Z')), false);
+  assert.equal(HOL.active({ on: false }, Date.now()), false);
+  const xmas = { id: 1, title: 'Silent Night', owned: 1 };
+  const wrong = { id: 2, title: 'Hotel Caro', artist: 'Baco Exu do Blues', owned: 1 };
+  const mirror = { id: 3, title: 'Last Christmas', owned: 0 };
+  const blocked = { id: 7, title: 'Jingle Bell Rock', owned: 1 };
+  assert.equal(HOL.allows(lock, xmas), true);
+  assert.equal(HOL.allows(lock, wrong), false);
+  assert.equal(HOL.allows(lock, mirror), false);
+  assert.equal(HOL.allows(lock, blocked), false);
 });

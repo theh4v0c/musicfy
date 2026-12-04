@@ -164,6 +164,9 @@ photographs the app, so they can be regenerated when the interface changes.
 |---|---|
 | ![Album page in running order](docs/screenshots/album.jpg) | ![Playlist on a phone, with artist under each title](docs/screenshots/playlist-phone.jpg) |
 
+An existing library needs no account: point the app at a folder and it plays. Finding new
+tracks may require signing in to the source — see *YouTube requires a login* in INSTALL.md.
+
 ## What it does
 
 - **Library** of tracks, albums, artists and playlists in `node:sqlite`.
