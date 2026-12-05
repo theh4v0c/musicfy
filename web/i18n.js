@@ -524,6 +524,8 @@
     'is playing': 'está tocando',
     'Choose': 'Escolher',
     'Tap to start playback': 'Toque para iniciar a reprodução',
+    'Nothing downloaded in this playlist yet': 'Nada baixado nesta lista ainda',
+    'The browser will show the download': 'O navegador mostra o download',
     'Playback stopped: several tracks in a row could not be played': 'A reprodução parou: várias faixas seguidas não puderam ser tocadas',
     'Nothing to play yet': 'Nada para tocar ainda',
     'Playing on': 'Tocando em',

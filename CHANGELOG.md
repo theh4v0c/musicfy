@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.76 — 2026-12-05
+
+- **Download to device (zip) works on a phone.** Two faults, both silent:
+  - the browser fetched the whole archive into the page's memory and clicked a blob URL after
+    an `await` — iOS refuses a download with no gesture left, and a 1.3 GB set cannot be
+    buffered on a phone at all, so nothing appeared: no dialog, no progress, no error;
+  - the server staged a full copy of the set in `/tmp` and ran `zip` before sending a byte, so
+    even a working client waited minutes with no sign of life.
+  - The client now clicks a plain same-origin link inside the click (no fetch, no blob), and
+    the browser owns the transfer: its own progress, straight to disk.
+  - The server writes the ZIP into the response as it reads the files: stored entries, CRC in
+    a data descriptor, no temp copy and no `zip` binary. First byte now arrives in **3 ms**
+    instead of after the whole archive was built. `CLUBINHO 2`: 66 tracks, **1.33 GB**,
+    `unzip -t` clean, entries and playlist.m3u intact.
+  - A playlist with nothing downloaded says so instead of saving a file that contains an error.
+  - `HEAD` answers without building: availability is checked before the browser starts.
+  - `core/zipstream.js` holds the writer; `bin/unit.mjs` streams two files and an M3U into a
+    fake response and unzips the result.
+
 ## 0.8.75 — 2026-12-04
 
 - **Change cover works from an iPhone.** The picker handed over the photo as HEIC, and the

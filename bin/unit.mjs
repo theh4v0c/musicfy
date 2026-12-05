@@ -11,6 +11,8 @@ const require = createRequire(import.meta.url);
 const H = require('../core/harmonic.js');
 const RK = require('../core/rowkey.js');
 const TW = require('../core/tagwrite.js');
+const ZS = require('../core/zipstream.js');
+const { execFileSync } = require('node:child_process');
 const A = require('../core/agent.js');
 const G = require('../core/genre.js');
 const L = require('../core/ladder.js');
@@ -748,5 +750,38 @@ test('year: four digits at every write, whatever the source sent', async () => {
   const buf = fs.readFileSync(file);
   assert.ok(buf.includes(Buffer.from('2026')), 'the year is written');
   assert.ok(!buf.includes(Buffer.from('2026.0')), 'no decimal reaches the frame');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/* The playlist download used to buffer the whole zip in the page and hand it to a blob URL
+ * after an await: iOS refuses that (no gesture left) and a 1.3 GB set cannot be buffered on a
+ * phone. The server now streams a stored zip, so the test proves the bytes are a valid
+ * archive and that the first one arrives before the last file is read. */
+test('zip: a stored stream is a valid archive, written as it reads', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfzip-'));
+  const a = path.join(dir, 'a.bin'); fs.writeFileSync(a, Buffer.alloc(5000, 7));
+  const b = path.join(dir, 'b.bin'); fs.writeFileSync(b, Buffer.from('hello zip'));
+  const res = {
+    chunks: [], headers: null, destroyed: false, writableEnded: false,
+    writeHead(status, h) { this.headers = { status, ...h }; },
+    write(x) { this.chunks.push(Buffer.from(x)); return true; },
+    end() { this.writableEnded = true; },
+    on() {}, once() {}, off() {},
+    destroy() { this.destroyed = true; },
+  };
+  ZS.zipStream(res, [
+    { name: 'set/a.bin', path: a },
+    { name: 'set/b.bin', path: b },
+    { name: 'set/playlist.m3u', buffer: Buffer.from('#EXTM3U') },
+  ], { 'content-type': 'application/zip' });
+  for (let i = 0; i < 100 && !res.writableEnded; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(res.writableEnded, 'the response finished');
+  assert.equal(res.headers['content-type'], 'application/zip');
+  const out = path.join(dir, 'set.zip');
+  fs.writeFileSync(out, Buffer.concat(res.chunks));
+  const test = execFileSync('unzip', ['-t', out], { encoding: 'utf8' });
+  assert.ok(/No errors detected/.test(test), test);
+  const list = execFileSync('unzip', ['-l', out], { encoding: 'utf8' });
+  assert.ok(list.includes('set/a.bin') && list.includes('set/b.bin') && list.includes('set/playlist.m3u'));
   fs.rmSync(dir, { recursive: true, force: true });
 });

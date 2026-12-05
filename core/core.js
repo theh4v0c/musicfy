@@ -1296,6 +1296,8 @@ function streamZip(res, tmpDir, zipPath, headers) {
   stream.pipe(res);
 }
 
+const { zipStream } = require('./zipstream');
+
 // 3. ladder results are expensive and rarely change inside a few minutes
 const LADDER_TTL = Number(process.env.MUSICFY_LADDER_TTL || 5 * 60 * 1000);
 const ladderCache = new Map();
@@ -6110,28 +6112,23 @@ const server = http.createServer(async (req, res) => {
         WHERE pt.playlist_id=? ORDER BY pt.position`).all(pid);
       const files = rows.filter((r) => r.path && fs.existsSync(r.path));
       if (!files.length) return json(res, 404, { error: 'nothing downloaded in this playlist yet' });
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfzip-'));
-      const stage = path.join(tmpDir, 'set');
-      fs.mkdirSync(stage, { recursive: true });
+      const name = ((pl && pl.name) || 'playlist').replace(/[\/:*?"<>|]+/g, '_').slice(0, 80);
+      const headers = { 'content-type': 'application/zip', 'content-disposition': attachment(`${name}.zip`) };
+      // the browser asks with HEAD first, so a missing playlist is a toast and not a page of
+      // JSON; only the body is skipped, never the check
+      if (req.method === 'HEAD') { res.writeHead(200, headers); return res.end(); }
+      const entries = [];
       const lines = ['#EXTM3U', '#EXTENC:UTF-8'];
       let n = 0;
       for (const r of files) {
         n += 1;
         const base = `${String(n).padStart(2, '0')} ${r.artist ? r.artist + ' - ' : ''}${r.title || 'track'}`.replace(/[\/:*?"<>|]+/g, '_').slice(0, 140) + path.extname(r.path);
-        try { fs.copyFileSync(r.path, path.join(stage, base)); } catch { continue; }
+        entries.push({ name: `${name}/${base}`, path: r.path });
         lines.push(`#EXTINF:${Math.round(r.duration || 0)},${r.artist || ''} - ${r.title || ''}`);
         lines.push(base);
       }
-      fs.writeFileSync(path.join(stage, 'playlist.m3u'), lines.join('\n'));
-      const zipPath = path.join(tmpDir, 'set.zip');
-      await new Promise((resolve, reject) => {
-        execFile('zip', ['-r', '-q', zipPath, 'set'], { cwd: tmpDir, timeout: 120000 }, (err) => err ? reject(err) : resolve());
-      });
-      const name = ((pl && pl.name) || 'playlist').replace(/[\/:*?"<>|]+/g, '_').slice(0, 80);
-      streamZip(res, tmpDir, zipPath, {
-        'content-type': 'application/zip',
-        'content-disposition': attachment(`${name}.zip`),
-      });
+      entries.push({ name: `${name}/playlist.m3u`, buffer: Buffer.from(lines.join('\n'), 'utf8') });
+      zipStream(res, entries, headers);
       return;
     }
 

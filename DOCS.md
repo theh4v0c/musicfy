@@ -760,6 +760,18 @@ recreated and the local core started or stopped — because `app.relaunch()` rac
 single-instance lock and the new process quit against the old one. If the remote is unreachable
 the dialog offers retry, local, or the browser.
 
+## Playlist download
+
+`GET /api/playlists/:id/zip` writes the archive **into the response while it reads the
+files**: every entry is stored (audio is already compressed), the CRC travels in a data
+descriptor, and there is no temp copy. `HEAD` answers without building, so the client can check
+availability first.
+
+The client does not fetch the zip into memory: it clicks a same-origin link with the `download`
+attribute inside the user gesture, and the browser's own downloader carries the bytes. Fetching
+into a blob and clicking it after an `await` loses the gesture on iOS (the download is silently
+refused) and buffers the whole set in the page.
+
 ## Covers
 
 `POST /api/tracks/:id/cover` (and the playlist equivalent) stream the body to `ffmpeg`, which

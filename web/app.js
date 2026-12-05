@@ -1246,7 +1246,14 @@ function openPlaylistMenu(p, x, y) {
       } catch { toast('Could not write tags', 4000); }
       return;
     }
-    if (act === 'pl-zip') { toast('Building the zip, this can take a minute', 15000); saveExport(`/api/playlists/${encodeURIComponent(p.id)}/zip`, `${p.name}.zip`); return; }
+    if (act === 'pl-zip') {
+      // a playlist with nothing downloaded cannot produce a zip, and the browser would save
+      // the refusal as a file: say it here instead
+      if (p.owned !== undefined && !Number(p.owned)) { toast(tr('Nothing downloaded in this playlist yet'), 7000); return; }
+      toast(tr('The browser will show the download'), 8000);
+      saveExport(`/api/playlists/${encodeURIComponent(p.id)}/zip`, `${p.name}.zip`);
+      return;
+    }
     if (act === 'pl-rename') {
       const name = await uiPrompt(tr('Rename playlist:'), p.name); if (!name) return;
       await api(`/api/playlists/${encodeURIComponent(p.id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
@@ -5621,32 +5628,19 @@ function applyLoudnessGain(t) {
   try { audio.volume = Math.max(0, Math.min(1, base * gain)); } catch {}
 }
 
-// An export is a file, not a page. Pointing the window at it replaced the app with
-// whatever came back, and a refusal (JSON) renders as a black page with a pretty-printed
-// error. Ask for it, report a refusal where the click was, and save a success.
-async function saveExport(url, name) {
-  try {
-    const r = await fetch(url, { credentials: 'same-origin' });
-    if (!r.ok) {
-      let msg = `Export failed (${r.status})`;
-      try { const j = await r.json(); msg = j.error || msg; } catch {}
-      toast(msg, 7000);
-      return;
-    }
-    const blob = await r.blob();
-    const cd = r.headers.get('content-disposition') || '';
-    const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
-    const plain = /filename="?([^";]+)"?/i.exec(cd);
-    let saved = name || 'MUSICFY.zip';
-    try { if (star) saved = decodeURIComponent(star[1]); else if (plain) saved = plain[1]; } catch {}
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = saved;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 120000);
-  } catch { toast('Could not build the export', 6000); }
+/* An export is a file, not a page, and the browser is the only one that can save it well:
+ * it owns the transfer, shows its own progress and writes straight to disk. The previous
+ * version fetched the whole thing into memory and clicked a blob after an await: iOS refuses
+ * a download with no gesture left, and a 400 MB set cannot be buffered on a phone at all.
+ * The click stays synchronous, inside the gesture that opened the menu. */
+function saveExport(url, name) {
+  const a = document.createElement('a');
+  a.href = url;
+  if (name) a.download = name;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 // the drive holds what the user ticks; prepped sets are ticked because a set without
