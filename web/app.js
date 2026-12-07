@@ -187,7 +187,12 @@ async function api(p, opts) {
   }
   if (!r.ok) {
     if (cached) return cached.body;       // stale beats broken while offline
-    throw new Error(r.status);
+    // "409" tells the person nothing; the body says why (analysis not installed, no audio…)
+    let msg = String(r.status);
+    try { const j = await r.json(); if (j && j.error) msg = String(j.error); } catch {}
+    const err = new Error(msg);
+    err.status = r.status;
+    throw err;
   }
   const body = await r.json();
   if (isGet && !bypass && CACHEABLE.test(p)) cachePut(p, body);
@@ -485,7 +490,7 @@ $('ctx').addEventListener('click', async (e) => {
       const keyTxt = r.key ? keyLabel(r) : 'key n/a';
       toast(`Analysed · ${bpmTxt} · ${keyTxt}`, 6000);
       state.allTracks = null; afterWrite(); refreshView();
-    } catch { pp.done(); toast('Analysis failed', 5000); }
+    } catch (e) { pp.done(); toast(`Analysis failed: ${(e && e.message) || 'unknown'}`, 6000); }
     return;
   }
   if (act === 'tags') {
@@ -2508,7 +2513,11 @@ async function renderDjExport() {
     }
     if (fill) fill.style.width = pct + '%';
     const ab = document.getElementById('dj-analyze');
-    if (ab) {
+    const canAnalyse = st.available !== false;
+    if (cov && !canAnalyse) cov.textContent = tr('BPM/key analysis is not installed on this machine');
+    if (ab && !canAnalyse) { ab.hidden = true; ab.disabled = true; }
+    // the list below still renders: a missing analyser removes one button, not the page
+    if (ab && canAnalyse) {
       // never-analysed is a library-wide job; outdated is per playlist, and a button
       // that only says "update a playlist below" is a button that does not act
       ab.hidden = !remaining;
@@ -2523,7 +2532,7 @@ async function renderDjExport() {
     try {
       const r = await api('/api/analyze/run?limit=500&workers=2', { method: 'POST' });
       toast(`Analyzing ${r.limit} tracks in the background`, 5000);
-    } catch { toast('Could not start analysis'); }
+    } catch (e) { toast(`${tr('Could not start analysis')}: ${(e && e.message) || ''}`.trim(), 6000); }
     btn.disabled = false;
   };
   // A stick in use holds several sets, and a per-set export replaces the device database,

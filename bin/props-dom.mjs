@@ -419,13 +419,22 @@ test('a rail scrolls sideways only', { skip }, async () => {
 test('a selection can be analysed in one request', { skip }, async () => {
   const tracks = await (await fetch(`${core.base}/api/tracks`)).json();
   const ids = tracks.slice(0, 3).map((t) => t.id);
+  // the answer follows the capability: a job when the analyser exists, a refusal that says so
+  // when it does not. What must never happen is "started" with nothing running.
+  const status = await (await fetch(`${core.base}/api/analyze/status`)).json();
   const r = await fetch(`${core.base}/api/analyze/tracks`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }),
   });
-  assert.equal(r.status, 202, `analysing three tracks answered ${r.status}`);
-  const body = await r.json();
-  assert.equal(body.started, true);
-  assert.equal(body.asked, 3);
+  if (status.available) {
+    assert.equal(r.status, 202, `analysing three tracks answered ${r.status}`);
+    const body = await r.json();
+    assert.equal(body.started, true);
+    assert.equal(body.asked, 3);
+  } else {
+    assert.equal(r.status, 409, 'a missing analyser is refused, not accepted');
+    const body = await r.json();
+    assert.match(String(body.error || ''), /analysis is not installed/i);
+  }
 });
 
 test('kids mode never shows the icon rail', { skip }, async () => {
@@ -532,4 +541,18 @@ test('the track menu stays inside the visible viewport', { skip }, async () => {
     assert.ok(out.bottom <= out.vBottom + 1, `menu ends at ${out.bottom}, viewport at ${out.vBottom}`);
     assert.ok(out.scrolls, 'a menu taller than the space says it scrolls');
   } finally { await ctx.close(); }
+});
+
+test('prep says the analyser is missing and hides its button', { skip }, async () => {
+  await phone(async (page) => {
+    const out = await page.evaluate(async () => {
+      nav('djexport');
+      await new Promise((r) => setTimeout(r, 1200));
+      const cov = document.getElementById('prep-cov');
+      const btn = document.getElementById('dj-analyze');
+      return { text: cov ? cov.textContent.trim() : null, hidden: btn ? btn.hidden : null, disabled: btn ? btn.disabled : null };
+    });
+    assert.match(String(out.text), /analysis is not installed/i, `coverage line reads "${out.text}"`);
+    assert.ok(out.hidden && out.disabled, 'the analyse button is not offered');
+  });
 });

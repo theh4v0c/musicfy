@@ -360,3 +360,16 @@ test('duplicate removal keeps a row that shares a playlist, and keeps the audio'
   after.close();
   assert.ok(fs.existsSync(fa) && fs.existsSync(fb), 'the tool never unlinks the audio');
 });
+
+test('an install without the analyser says so instead of pretending', { skip }, async () => {
+  const st = (await get(core.base, '/api/analyze/status')).body;
+  assert.equal(st.available, false, 'the staged home has no analyser');
+  assert.match(String(st.reason || ''), /interpreter|analys/i);
+  for (const path of ['/api/analyze/run', '/api/analyze/tracks']) {
+    const r = await fetch(core.base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(r.status, 409, `${path} must refuse when it cannot analyse`);
+    const body = await r.json();
+    assert.equal(body.available, false);
+    assert.match(String(body.error || ''), /analysis is not installed/i);
+  }
+});

@@ -784,6 +784,19 @@ The context sheet is clamped to `visualViewport` (falling back to `innerHeight`)
 layout viewport: on iOS the browser's bars cover the difference, and a sheet sized to
 `innerHeight` loses its last rows.
 
+## Analysis is a capability, not an assumption
+
+`GET /api/analyze/status` returns `available` and, when false, `reason`. An install without the
+interpreter (a Windows build, a Linux install where nobody made the venv) still has every
+column; they stay NULL and `analyzed_at IS NULL`, which is the same state as a fresh library.
+`POST /api/analyze/run`, `/api/analyze/tracks` and `/api/analyze/track/:id` answer `409` with
+that reason rather than accepting a job that cannot run. The Prep page shows the reason and
+hides the button.
+
+Installing the analyser later is additive: point `MUSICFY_PYTHON` at an interpreter with
+librosa and restart. The `never` pass fills what has no analysis, and `ANALYSIS_VERSION`
+handles rows written by an older analyser. Nothing else in the app needs to change.
+
 ## Metadata values
 
 A year is stored as four digits. `cleanYear` (`core/rowkey.js`) takes `2026.0`, `2026.4` and

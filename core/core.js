@@ -4671,6 +4671,9 @@ const server = http.createServer(async (req, res) => {
 
     // audio analysis: bpm, key, loudness, energy
     if (u.pathname === '/api/analyze/run' && req.method === 'POST') {
+      // no interpreter means no job: answering "started" and doing nothing is the failure
+      // mode that makes an installation look broken
+      if (analyser.missingInterpreter()) return json(res, 409, { error: 'BPM/key analysis is not installed on this machine', available: false, reason: analyser.missingInterpreter() });
       const limit = Math.min(Number(u.searchParams.get('limit') || 200), 2000);
       const workers = Math.min(Number(u.searchParams.get('workers') || 2), 3);
       const scope = u.searchParams.get('mode') === 'outdated' ? 'outdated' : 'never';
@@ -4679,6 +4682,7 @@ const server = http.createServer(async (req, res) => {
     }
     // analyse an explicit set: a selection in the library, or one playlist
     if (u.pathname === '/api/analyze/tracks' && req.method === 'POST') {
+      if (analyser.missingInterpreter()) return json(res, 409, { error: 'BPM/key analysis is not installed on this machine', available: false, reason: analyser.missingInterpreter() });
       let body = '';
       req.on('data', (c) => { body += c; if (body.length > 1e6) req.destroy(); });
       onEnd(req, res, async () => {
@@ -4708,6 +4712,7 @@ const server = http.createServer(async (req, res) => {
     const mAnalyzeOne = u.pathname.match(/^\/api\/analyze\/track\/(\d+)$/);
     if (mAnalyzeOne && req.method === 'POST') {
       const tid = Number(mAnalyzeOne[1]);
+      if (analyser.missingInterpreter()) return json(res, 409, { error: 'BPM/key analysis is not installed on this machine', available: false, reason: analyser.missingInterpreter() });
       try {
         const r = await analyser.runOne(db, tid);
         return json(res, r.error ? 400 : 200, r);

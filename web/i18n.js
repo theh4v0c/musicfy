@@ -524,6 +524,7 @@
     'is playing': 'está tocando',
     'Choose': 'Escolher',
     'Tap to start playback': 'Toque para iniciar a reprodução',
+    'BPM/key analysis is not installed on this machine': 'A análise de BPM/tom não está instalada nesta máquina',
     'Nothing downloaded in this playlist yet': 'Nada baixado nesta lista ainda',
     'The browser will show the download': 'O navegador mostra o download',
     'Playback stopped: several tracks in a row could not be played': 'A reprodução parou: várias faixas seguidas não puderam ser tocadas',

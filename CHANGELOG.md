@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.77 — 2026-12-07
+
+- **An installation without the analyser says so.** `POST /api/analyze/run` used to answer
+  `202 {started:true}` whether or not the interpreter existed: the button said "Analyzing N
+  tracks in the background" and nothing ever happened. That is the state of any install without
+  the venv, and it is how a Windows build will ship.
+  - `/api/analyze/status` now carries `available` and `reason`; `run`, `tracks` and the
+    single-track endpoint answer `409` with that reason instead of pretending to start.
+  - Prep prints **BPM/key analysis is not installed on this machine** and hides its Analyse
+    button; the playlist list still renders (an early return in that renderer also hid it).
+  - The generic API error now carries the server's sentence, not just the status code, so every
+    toast says why instead of "409".
+  - `bin/props.mjs` asserts the refusal contract; `bin/props-dom.mjs` asserts the Prep line and
+    the hidden button, and that a selection is `202` or `409` — never "started" with nothing
+    running. Installing the analyser later flips `available` with no other change.
+
 ## 0.8.76 — 2026-12-05
 
 - **Download to device (zip) works on a phone.** Two faults, both silent:

@@ -9,6 +9,13 @@ const fs = require('node:fs');
 const PY = paths.ESSENTIA_PY;
 const SCRIPT = nodePath.join(__dirname, 'analyze.py');
 
+/* An installation may simply not have the analyser (a Windows build ships without it, and so
+ * does a Linux install where nobody created the venv). That is a capability, not a failure:
+ * the interface asks here before it offers a button that cannot work. */
+function missingInterpreter() {
+  return fs.existsSync(PY) ? null : `analyser interpreter not found: ${PY}`;
+}
+
 /* What a "current" analysis contains. Bump this whenever the analyser starts writing
    something new that exports depend on: 1 = bpm/key/beat grid, 2 = sections + energy10.
    Rows analysed by an older version keep their numbers but are marked outdated, so the
@@ -51,8 +58,8 @@ async function run(db, { limit = 50, workers = 2, batch = 4, scope = 'never', id
   ensureColumns(db);
   // a missing interpreter is a configuration error, not a slow analysis: say so once
   // instead of returning zeroes that make the retry loop run forever
-  if (!fs.existsSync(PY)) {
-    return { analysed: 0, failed: 0, remaining: null, error: `analyser interpreter not found: ${PY} — create the venv or set MUSICFY_PYTHON` };
+  if (missingInterpreter()) {
+    return { analysed: 0, failed: 0, remaining: null, available: false, error: `analyser interpreter not found: ${PY} — create the venv or set MUSICFY_PYTHON` };
   }
   // "never" fills what has no analysis; "outdated" redoes rows from an older analyser
   const where = scope === 'outdated'
@@ -119,6 +126,7 @@ function status(db) {
   const never = one('t.analyzed_at IS NULL');
   const prepped = one(`t.analyzed_at IS NOT NULL AND COALESCE(t.analysis_version,0) >= ${V} AND t.beat_grid IS NOT NULL AND t.beat_grid != ''`);
   const sections = one("t.sections IS NOT NULL AND t.sections != ''");
+  const missing = missingInterpreter();
   return {
     version: V, total,
     analysed: current + outdated,   // any analysis at all
@@ -126,6 +134,8 @@ function status(db) {
     prepped, sections,
     remaining: never,               // what the never-analysed pass still has to do
     active: running.active,
+    available: !missing,            // can this install analyse at all?
+    reason: missing || null,
   };
 }
 
@@ -149,4 +159,4 @@ async function runOne(db, trackId) {
   return { id: f.id, bpm: r.bpm, key: r.key, key_scale: r.key_scale, cues: (r.beat_grid || []).length };
 }
 
-module.exports = { run, status, ensureColumns, runOne, ANALYSIS_VERSION };
+module.exports = { run, status, ensureColumns, runOne, missingInterpreter, ANALYSIS_VERSION };
