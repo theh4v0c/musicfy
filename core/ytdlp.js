@@ -3,8 +3,22 @@
 const paths = require('./paths');
 const nodePath = require('node:path');
 const { execFile } = require('node:child_process');
+const { TextDecoder } = require('node:util');
 
 const YTDLP = paths.YTDLP;
+
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+const cp1252 = new TextDecoder('windows-1252');
+/* yt-dlp is a frozen Python binary: on Windows it writes stdout in the ANSI code page, not
+ * UTF-8, whatever PYTHONIOENCODING says. "José Feliciano" arrived as the single byte 0xE9,
+ * Node decoded it as UTF-8, and the library stored "Jos\uFFFD Feliciano" for ever. Decode
+ * strictly as UTF-8 first and fall back to cp1252 only when those bytes are not valid UTF-8. */
+function decode(buf) {
+  if (buf == null) return '';
+  if (typeof buf === 'string') return buf;
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  try { return utf8.decode(b); } catch { try { return cp1252.decode(b); } catch { return b.toString('latin1'); } }
+}
 
 // ytsearch -> normalized candidates
 function searchYoutube(seed, { limit = 8 } = {}) {
@@ -15,10 +29,10 @@ function searchYoutube(seed, { limit = 8 } = {}) {
       '--print', '%(id)s\t%(title)s\t%(duration)s\t%(channel)s',
       `ytsearch${limit}:${query}`,
     ];
-    execFile(YTDLP, args, { timeout: 30000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+    execFile(YTDLP, args, { timeout: 30000, maxBuffer: 4 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
       if (err && !stdout) return reject(err);
       const out = [];
-      for (const line of stdout.split('\n')) {
+      for (const line of decode(stdout).split('\n')) {
         if (!line.trim()) continue;
         const [id, title, dur, channel] = line.split('\t');
         if (!id) continue;
@@ -48,10 +62,10 @@ function searchSoundcloud(seed, { limit = 8 } = {}) {
       '--print', '%(id)s\t%(url)s\t%(webpage_url)s\t%(title)s\t%(duration)s\t%(uploader)s',
       `scsearch${limit}:${query}`,
     ];
-    execFile(YTDLP, args, { timeout: 45000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+    execFile(YTDLP, args, { timeout: 45000, maxBuffer: 4 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
       if (err && !stdout) return reject(err);
       const out = [];
-      for (const line of stdout.split('\n')) {
+      for (const line of decode(stdout).split('\n')) {
         if (!line.trim()) continue;
         const [id, apiUrl, pageUrl, title, dur, uploader] = line.split('\t');
         // flat search sometimes returns an artist page; that is not a track and yt-dlp
@@ -88,10 +102,10 @@ function searchYouTubeMusic(query, opts = {}) {
       '--no-warnings', '--flat-playlist', '--playlist-end', String(limit),
       '--print', '%(id)s\t%(url)s\t%(title)s\t%(duration)s\t%(channel)s\t%(ie_key)s',
       url,
-    ], { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+    ], { timeout: 45000, maxBuffer: 8 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
       if (err && !stdout) return resolve([]);
       const out = [];
-      for (const line of stdout.split('\n')) {
+      for (const line of decode(stdout).split('\n')) {
         if (!line.trim()) continue;
         const [id, pageUrl, title, dur, channel, ie] = line.split('\t');
         if (!id || !title || title === 'NA') continue;
@@ -113,9 +127,9 @@ function searchYouTubeMusic(query, opts = {}) {
       '--no-warnings', '--skip-download',
       '--print', '%(artist)s\t%(duration)s\t%(channel)s\t%(track)s\t%(album)s',
       entry.url,
-    ], { timeout: 30000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+    ], { timeout: 30000, maxBuffer: 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
       if (err && !stdout) return resolve(entry);
-      const [artist, dur, channel, , album] = String(stdout).trim().split('\t');
+      const [artist, dur, channel, , album] = decode(stdout).trim().split('\t');
       resolve({
         ...entry,
         artist: artist && artist !== 'NA' ? artist : (entry.channel || null),
@@ -152,9 +166,9 @@ function streamUrlFor(pageUrl, opts = {}) {
   const format = opts.format || 'bestaudio/best';
   return new Promise((resolve, reject) => {
     execFile(YTDLP, ['--no-warnings', '-f', format, '-g', pageUrl],
-      { timeout: 45000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      { timeout: 45000, maxBuffer: 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
         if (err) return reject(err);
-        const url = stdout.trim().split('\n')[0];
+        const url = decode(stdout).trim().split('\n')[0];
         if (!url) return reject(new Error('no stream url'));
         resolve(url);
       });
@@ -169,8 +183,8 @@ function listSearch(source, timeout = 30000) {
       '--no-warnings', '--skip-download', '--flat-playlist',
       '--print', '%(id)s\t%(title)s\t%(channel)s\t%(duration)s\t%(webpage_url)s',
       source,
-    ], { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
-      const out = String(stdout || '').trim().split('\n').filter(Boolean).map((line) => {
+    ], { timeout, maxBuffer: 4 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
+      const out = decode(stdout).trim().split('\n').filter(Boolean).map((line) => {
         const [id, title, channel, dur, url] = line.split('\t');
         return { id, title, channel, duration: Number(dur) || null, url: url && url !== 'NA' ? url : (id ? `https://www.youtube.com/watch?v=${id}` : '') };
       }).filter((c) => c.title && c.url);
@@ -184,4 +198,4 @@ function downloadArgs(id, dest) {
     '-o', `${dest}/%(title)s.%(ext)s`, `https://www.youtube.com/watch?v=${id}`];
 }
 
-module.exports = { searchYoutube, searchYouTubeMusic, searchSoundcloud, streamUrl, streamUrlFor, downloadArgs, listSearch, YTDLP };
+module.exports = { searchYoutube, searchYouTubeMusic, searchSoundcloud, streamUrl, streamUrlFor, downloadArgs, listSearch, decode, YTDLP };

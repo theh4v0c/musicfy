@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.78 — 2026-12-07
+
+- **Accented names survive a Windows download.** yt-dlp is a frozen Python binary and writes
+  its output in the Windows ANSI code page, not UTF-8, whatever `PYTHONIOENCODING` says: the
+  byte `0xE9` for "é". Decoded as UTF-8 that is a replacement character, so a download became
+  `Jos� Feliciano` — in the library, in the filename and in the tag written later.
+  - `core/ytdlp.js` now reads raw bytes and decodes strictly as UTF-8 first, falling back to
+    cp1252 only when the bytes are not valid UTF-8, so Cyrillic and CJK output still decode.
+  - Verified on Windows 10 with the real downloader: `4a6f73 c3a9 20 46…` ("José F…"), no
+    replacement character; the same round trip produced `4a6f73 efbfbd …` before the fix.
+  - Unit test covers ASCII, UTF-8 é/Céu, single-byte cp1252, and valid UTF-8 outside latin1.
+- Console messages use ASCII hyphens: an em dash became `?` in a Windows log.
+
 ## 0.8.77 — 2026-12-07
 
 - **An installation without the analyser says so.** `POST /api/analyze/run` used to answer

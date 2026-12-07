@@ -12,6 +12,7 @@ const H = require('../core/harmonic.js');
 const RK = require('../core/rowkey.js');
 const TW = require('../core/tagwrite.js');
 const ZS = require('../core/zipstream.js');
+const YW = require('../core/ytdlp.js');
 const { execFileSync } = require('node:child_process');
 const A = require('../core/agent.js');
 const G = require('../core/genre.js');
@@ -784,4 +785,16 @@ test('zip: a stored stream is a valid archive, written as it reads', async () =>
   const list = execFileSync('unzip', ['-l', out], { encoding: 'utf8' });
   assert.ok(list.includes('set/a.bin') && list.includes('set/b.bin') && list.includes('set/playlist.m3u'));
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/* yt-dlp on Windows writes "é" as one ANSI byte; decoding that as UTF-8 produced a permanent
+ * replacement character in every accented artist. The decoder must accept both encodings. */
+test('yt-dlp output: UTF-8 when it is UTF-8, cp1252 when it is not', async () => {
+  assert.equal(YW.decode(Buffer.from('José Feliciano', 'utf8')), 'José Feliciano');
+  assert.equal(YW.decode(Buffer.from([0x4a, 0x6f, 0x73, 0xe9, 0x20, 0x46])), 'José F');
+  assert.equal(YW.decode(Buffer.from('Céu', 'utf8')), 'Céu');
+  assert.equal(YW.decode(Buffer.from([0x43, 0xe9, 0x75])), 'Céu');
+  assert.equal(YW.decode(Buffer.from('Ж', 'utf8')), 'Ж', 'valid UTF-8 outside latin1 still decodes');
+  assert.equal(YW.decode(''), '');
+  assert.equal(YW.decode(null), '');
 });

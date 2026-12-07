@@ -1296,6 +1296,15 @@ function streamZip(res, tmpDir, zipPath, headers) {
   stream.pipe(res);
 }
 
+/* yt-dlp is a Python program: on Windows it writes non-ASCII text to a pipe in the ANSI code
+ * page unless told otherwise, and every reader here decodes UTF-8. "José Feliciano" arrived as
+ * "Jos\uFFFD Feliciano" and was stored that way. One setting for the whole process, inherited
+ * by every child, beats passing env at a dozen spawn sites. */
+if (process.platform === 'win32') {
+  process.env.PYTHONIOENCODING = process.env.PYTHONIOENCODING || 'utf-8';
+  process.env.PYTHONUTF8 = process.env.PYTHONUTF8 || '1';
+}
+
 const { zipStream } = require('./zipstream');
 
 // 3. ladder results are expensive and rarely change inside a few minutes
@@ -1531,7 +1540,7 @@ function checkDependencies() {
   const bins = [[paths.FFPROBE, 'ffprobe', 'MUSICFY_FFPROBE'], [paths.FFMPEG, 'ffmpeg', 'MUSICFY_FFMPEG'], [paths.YTDLP, 'yt-dlp', 'MUSICFY_YTDLP']];
   for (const [full, name, env] of bins) {
     const ok = path.isAbsolute(full) ? fs.existsSync(full) : onPath(name);
-    if (!ok) console.error(`[deps] MISSING ${name} (looked for ${full}) — install it, or set ${env} or PATH`);
+    if (!ok) console.error(`[deps] MISSING ${name} (looked for ${full}) - install it, or set ${env} or PATH`);
     else if (path.isAbsolute(full)) console.log(`[deps] ${name} ${full}`);
   }
   // the analyser is the one dependency that fails silently: it spawns per batch, so a
@@ -1539,7 +1548,7 @@ function checkDependencies() {
   const py = paths.ESSENTIA_PY;
   if (!fs.existsSync(py)) {
     const venv = /\/bin\/python[0-9.]*$/.test(py) ? path.dirname(path.dirname(py)) : null;
-    console.error(`[deps] MISSING analyser interpreter ${py} — ${venv ? `create it (python3 -m venv ${venv} && ${venv}/bin/pip install librosa numpy), or` : ''} set MUSICFY_PYTHON`);
+    console.error(`[deps] MISSING analyser interpreter ${py} - ${venv ? `create it (python3 -m venv ${venv} && ${venv}/bin/pip install librosa numpy), or` : ''} set MUSICFY_PYTHON`);
   } else console.log('[deps] analyser', py);
 }
 

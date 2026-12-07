@@ -39,7 +39,7 @@ function analyseBatch(items) {
     child.stderr.on('data', (c) => { err = (err + c).slice(-600); });
     child.on('error', (e) => {
       running.lastError = e.code === 'ENOENT'
-        ? `analyser interpreter not found: ${PY} — create the venv or set MUSICFY_PYTHON`
+        ? `analyser interpreter not found: ${PY} - create the venv or set MUSICFY_PYTHON`
         : `analyser could not start: ${e.message}`;
       resolve([]);
     });
@@ -59,7 +59,7 @@ async function run(db, { limit = 50, workers = 2, batch = 4, scope = 'never', id
   // a missing interpreter is a configuration error, not a slow analysis: say so once
   // instead of returning zeroes that make the retry loop run forever
   if (missingInterpreter()) {
-    return { analysed: 0, failed: 0, remaining: null, available: false, error: `analyser interpreter not found: ${PY} — create the venv or set MUSICFY_PYTHON` };
+    return { analysed: 0, failed: 0, remaining: null, available: false, error: `analyser interpreter not found: ${PY} - create the venv or set MUSICFY_PYTHON` };
   }
   // "never" fills what has no analysis; "outdated" redoes rows from an older analyser
   const where = scope === 'outdated'
