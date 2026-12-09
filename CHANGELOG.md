@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.80 — 2026-12-09
+
+- **The macOS locale trim looked in the wrong directory.** On macOS Electron keeps its
+  translation bundles inside `Electron Framework.framework/Resources`, not in
+  `Contents/Resources`, so 0.8.79 freed nothing there. It now removes all 220 bundles except
+  English, Portuguese and Base: **350 MB → 342 MB installed, DMG 189 MB → 185 MB**.
+
 ## 0.8.79 — 2026-12-09
 
 - **The desktop app says why a window does not appear.** Every boot now writes one line per

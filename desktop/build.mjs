@@ -164,16 +164,24 @@ function bundle(binDir, icns) {
     fs.chmodSync(path.join(res, 'bin', name), 0o755);
   }
 
-  // Electron ships a translation for every locale and Chromium reads only the ones it needs.
-  // The interface is English and Portuguese; the other ~50 bundles are dead weight per app
-  // and multiplied by every update.
+  // Electron ships a translation bundle for every locale it knows; Chromium reads the ones
+  // the system asks for. The interface is English and Portuguese. macOS keeps them inside
+  // Electron Framework.framework/Resources, not in Contents/Resources, which is why the
+  // first version of this trimmed nothing.
   let freed = 0;
-  for (const entry of fs.readdirSync(res)) {
-    if (!entry.endsWith('.lproj')) continue;
-    if (/^(en|pt)(-BR)?\.lproj$/.test(entry) || entry === 'Base.lproj') continue;
-    const full = path.join(res, entry);
-    freed += dirSize(full);
-    fs.rmSync(full, { recursive: true, force: true });
+  const localeDirs = [
+    res,
+    path.join(BUNDLE, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Resources'),
+  ];
+  for (const dir of localeDirs) {
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir)) {
+      if (!entry.endsWith('.lproj')) continue;
+      if (/^(en|pt)(-BR|_BR)?\.lproj$/.test(entry) || entry === 'Base.lproj') continue;
+      const full = path.join(dir, entry);
+      freed += dirSize(full);
+      fs.rmSync(full, { recursive: true, force: true });
+    }
   }
   say(`  locales trimmed, ${Math.round(freed / 1048576)} MB freed`);
 
