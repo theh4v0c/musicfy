@@ -772,6 +772,20 @@ attribute inside the user gesture, and the browser's own downloader carries the 
 into a blob and clicking it after an `await` loses the gesture on iOS (the download is silently
 refused) and buffers the whole set in the page.
 
+## The desktop shell
+
+The shell starts the core, waits for `/health`, then loads it in a window. Each stage appends
+one line to `desktop.log` (`[ui] boot start`, `free port`, `core spawned pid`, `health`,
+`load`, `page loaded`, `ready-to-show`, `window shown`): a window that never appears is a boot
+that stopped at a named step, not a mystery.
+
+`requestSingleInstanceLock` is per user, across sessions. An instance started from a session
+nobody can see still owns the lock, and a second launch would otherwise quit soundlessly; it
+now shows an error box naming that case.
+
+The macOS bundle keeps `en`, `pt` and `Base` locales only; the rest of Electron's translation
+bundles are removed at build time.
+
 ## Covers
 
 `POST /api/tracks/:id/cover` (and the playlist equivalent) stream the body to `ffmpeg`, which

@@ -28,6 +28,12 @@ const DATA = path.join(HOME, 'data');
 const MUSIC = path.join(os.homedir(), 'Music', 'MUSICFY');
 const LOGS = path.join(HOME, 'logs');
 const LOG = path.join(LOGS, 'desktop.log');
+
+/* A window that never appears is indistinguishable from an app that never started. Each step
+ * of the boot says so in the log, so "it did not even open" has an answer in a file. */
+function uiLog(step) {
+  try { fs.appendFileSync(LOG, `[ui] ${new Date().toISOString()} ${step}\n`); } catch {}
+}
 const CONFIG = path.join(HOME, 'desktop.json');
 const BIN = app.isPackaged
   ? path.join(process.resourcesPath, 'bin')
@@ -45,6 +51,15 @@ if (!app.isPackaged && process.env.MUSICFY_DEVTOOLS_PORT) {
 }
 
 if (!app.requestSingleInstanceLock()) {
+  // another instance owns the lock. If that one started in a session nobody can see (an SSH
+  // session, a service), the person clicking the icon gets nothing at all: say what happened.
+  uiLog('another instance holds the lock; exiting');
+  try {
+    dialog.showErrorBox('MUSICFY', say(
+      'O MUSICFY já está aberto.\n\nSe você não vê a janela, feche o processo no Gerenciador de Tarefas e abra de novo.',
+      'MUSICFY is already running.\n\nIf you cannot see its window, end the process in Task Manager and open it again.',
+    ));
+  } catch {}
   app.quit();
 } else {
   // boot() writes `base` when a remote library is configured, and `let base` is declared
@@ -158,6 +173,12 @@ function tailLog(lines = 20) {
 /* yt-dlp needs a JavaScript runtime for YouTube signatures. The Electron binary is one,
  * behind ELECTRON_RUN_AS_NODE, so the app ships no second runtime just for this. */
 function ytdlpWrapper() {
+  // Windows ships the executable itself: there is no /bin/sh to write a wrapper for, and the
+  // frozen yt-dlp.exe already finds node on PATH when it needs one
+  if (process.platform === 'win32') {
+    const exe = path.join(BIN, 'yt-dlp.exe');
+    return fs.existsSync(exe) ? exe : null;
+  }
   const real = path.join(BIN, 'yt-dlp');
   if (!fs.existsSync(real)) return null;
   const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -392,7 +413,12 @@ function createWindow(withBridge = true) {
       spellcheck: false,
     },
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { uiLog('ready-to-show; showing'); win.show(); });
+  win.on('show', () => uiLog('window shown'));
+  win.on('hide', () => uiLog('window hidden'));
+  win.webContents.on('did-finish-load', () => uiLog('page loaded'));
+  win.webContents.on('did-fail-load', (_e, code, desc, url) => uiLog(`page failed ${code} ${desc} ${url}`));
+  win.webContents.on('render-process-gone', (_e, d) => uiLog(`renderer gone ${JSON.stringify(d)}`));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -406,6 +432,7 @@ function createWindow(withBridge = true) {
     if (origin !== baseOrigin) { event.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); }
   });
   win.on('closed', () => { win = null; });
+  uiLog(`load ${base}`);
   win.loadURL(base);
 }
 
@@ -522,6 +549,7 @@ async function restartEngine() {
 }
 
 async function boot() {
+  uiLog('boot start');
   ensureDirs();
   const remote = remoteUrl();
   if (remote) {
@@ -546,6 +574,7 @@ async function boot() {
     return;
   }
   port = await freePort();
+  uiLog(`free port ${port}`);
   if (!port) {
     dialog.showErrorBox('MUSICFY', say('Nenhuma porta livre entre 8790 e 8809.', 'No free port between 8790 and 8809.'));
     app.quit();
@@ -553,7 +582,9 @@ async function boot() {
   }
   base = `http://127.0.0.1:${port}`;
   startCore();
+  uiLog(`core spawned pid ${child && child.pid}`);
   const up = await waitHealthy();
+  uiLog(`health ${up ? 'ok' : 'failed'}`);
   if (!up) {
     dialog.showMessageBox({
       type: 'error',

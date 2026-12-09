@@ -38,6 +38,15 @@ const YTDLP = {
 const say = (...a) => console.log(...a);
 const fail = (msg) => { console.error(`build: ${msg}`); process.exit(1); };
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const dirSize = (dir) => {
+  let total = 0;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) total += dirSize(p);
+    else { try { total += fs.statSync(p).size; } catch {} }
+  }
+  return total;
+};
 
 function copyExecutable(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -154,6 +163,19 @@ function bundle(binDir, icns) {
   for (const name of fs.readdirSync(path.join(res, 'bin'))) {
     fs.chmodSync(path.join(res, 'bin', name), 0o755);
   }
+
+  // Electron ships a translation for every locale and Chromium reads only the ones it needs.
+  // The interface is English and Portuguese; the other ~50 bundles are dead weight per app
+  // and multiplied by every update.
+  let freed = 0;
+  for (const entry of fs.readdirSync(res)) {
+    if (!entry.endsWith('.lproj')) continue;
+    if (/^(en|pt)(-BR)?\.lproj$/.test(entry) || entry === 'Base.lproj') continue;
+    const full = path.join(res, entry);
+    freed += dirSize(full);
+    fs.rmSync(full, { recursive: true, force: true });
+  }
+  say(`  locales trimmed, ${Math.round(freed / 1048576)} MB freed`);
 
   plist('CFBundleExecutable', 'MUSICFY');
   plist('CFBundleName', 'MUSICFY');

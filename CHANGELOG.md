@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.79 — 2026-12-09
+
+- **The desktop app says why a window does not appear.** Every boot now writes one line per
+  stage to `desktop.log` — boot, port, core pid, health, load, page loaded, window shown — so
+  "it did not even open" has a file to read. When another instance holds the single-instance
+  lock (for example one started from a session nobody can see), the second launch says so
+  instead of quitting in silence.
+- **Smaller bundle.** Electron ships a translation bundle per locale and Chromium loads only
+  the ones the system asks for; the build now keeps `en`, `pt` and `Base` and removes the other
+  ~50. Measured on the staged Windows build: **592.1 MB → 544.5 MB installed, 47.6 MB freed**,
+  `en-US.pak` and `pt-BR.pak` left.
+- Verified on the Windows machine: the packaged app boots its core, loads the page and shows its
+  window (`[ui] … ready-to-show; showing`, `window shown`), with `resources\bin` resolved.
+
 ## 0.8.78 — 2026-12-07
 
 - **Accented names survive a Windows download.** yt-dlp is a frozen Python binary and writes
