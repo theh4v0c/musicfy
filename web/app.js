@@ -1373,6 +1373,13 @@ document.addEventListener('pointerdown', (e) => {
 
 /* ============ views ============ */
 const greetPart = () => { const h = new Date().getHours(); return h < 5 ? 'night' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'; };
+/* One variant per calendar day. Consecutive days differ, the same day never flickers, and no
+ * state is stored: the day number is the seed. */
+const pickByDay = (list) => {
+  const now = new Date();
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  return list[Math.abs(day) % list.length];
+};
 
 /* one control vocabulary: the same three views everywhere a list can be shown */
 const VIEW_ICONS = {
@@ -1492,8 +1499,16 @@ async function renderHome() {
       const hour = Number(g.hour);
       const late = hour >= 23 || hour < 5;
       const longSession = g.session && Number(g.session.minutes) >= 120;
-      const phrase = late ? 'Late one' : longSession ? 'Deep in it' : (g.part === 'morning' ? 'Morning' : g.part === 'afternoon' ? 'Afternoon' : 'Evening');
-      const salutation = `${phrase}${g.name ? ',' : '.'}`;
+      // a greeting that says the same words every day is wallpaper: one variant per day, and
+      // consecutive days never land on the same one
+      const phrase = pickByDay(late
+        ? ['Late one', 'Still up', 'Night owl']
+        : longSession
+          ? ['Deep in it', 'Still going', 'In the zone']
+          : g.part === 'morning'
+            ? ['Morning', 'Good morning']
+            : g.part === 'afternoon' ? ['Afternoon', 'Good afternoon'] : ['Evening', 'Tonight', 'Good evening']);
+      const salutation = `${tr(phrase)}${g.name ? ',' : '.'}`;
       greet.innerHTML = g.name
         ? `${esc(salutation)} <span class="mast-name">${esc(g.name)}</span>`
         : esc(salutation);
@@ -1510,18 +1525,36 @@ async function renderHome() {
         if (go) go.onclick = () => playList(tracks, 0, false, origin);
       };
       if (act && f && f.kind === 'hour') {
-        paint(`${tr('This hour sounds like')} ${act.artist}.`, tr('Play this hour'), act.tracks, 'This hour');
+        paint(pickByDay([
+          `${tr('This hour sounds like')} ${act.artist}.`,
+          `${act.artist} ${tr('is what this hour sounds like')}.`,
+          `${tr('At this hour you reach for')} ${act.artist}.`,
+        ]), tr('Play this hour'), act.tracks, 'This hour');
       } else if (act && f && f.kind === 'stranger') {
-        paint(`${Number(act.never).toLocaleString(LOC())} ${tr('of your')} ${Number(act.total).toLocaleString(LOC())} ${tr('tracks have never been played')}.`,
-          tr('Dig one out'), act.tracks, 'Strangers');
+        const n = Number(act.never).toLocaleString(LOC());
+        const m = Number(act.total).toLocaleString(LOC());
+        paint(pickByDay([
+          `${n} ${tr('of your')} ${m} ${tr('tracks have never been played')}.`,
+          `${m} ${tr('tracks')}, ${n} ${tr('never played')}.`,
+        ]), tr('Dig one out'), act.tracks, 'Strangers');
       } else if (act && f && f.kind === 'stale') {
-        paint(`${act.album} ${tr('has not been on in')} ${Number(act.days).toLocaleString(LOC())} ${tr('days')}.`,
-          tr('Play the album'), act.tracks, act.album);
+        const d = Number(act.days).toLocaleString(LOC());
+        paint(pickByDay([
+          `${act.album} ${tr('has not been on in')} ${d} ${tr('days')}.`,
+          `${d} ${tr('days since')} ${act.album}.`,
+        ]), tr('Play the album'), act.tracks, act.album);
       } else if (act && f && f.kind === 'new') {
-        paint(`${Number(act.count).toLocaleString(LOC())} ${tr('new tracks this week')}, ${Number(act.unheard).toLocaleString(LOC())} ${tr('still unheard')}.`,
-          tr('Play the new ones'), act.tracks, 'New this week');
+        const c = Number(act.count).toLocaleString(LOC());
+        const u = Number(act.unheard).toLocaleString(LOC());
+        paint(pickByDay([
+          `${c} ${tr('new tracks this week')}, ${u} ${tr('still unheard')}.`,
+          `${u} ${tr('of the')} ${c} ${tr('new tracks this week are unheard')}.`,
+        ]), tr('Play the new ones'), act.tracks, 'New this week');
       } else if (f && f.kind === 'leftoff' && f.title) {
-        note.innerHTML = `<span class="mast-fact">${esc(`${tr('You left off on')} “${f.title}”${f.hhmm ? ` ${tr('at')} ${f.hhmm}` : ''}.`)}</span>`;
+        note.innerHTML = `<span class="mast-fact">${esc(pickByDay([
+          `${tr('You left off on')} “${f.title}”${f.hhmm ? ` ${tr('at')} ${f.hhmm}` : ''}.`,
+          `${tr('Last time')}: “${f.title}”${f.hhmm ? ` ${tr('at')} ${f.hhmm}` : ''}.`,
+        ]))}</span>`;
       } else if (plain) {
         note.innerHTML = `<span class="mast-fact">${esc(plain)}</span>`;
       }
@@ -4978,6 +5011,11 @@ async function renderSearch() {
     }).filter(x => x.score > 0 && x.hits >= needHits).sort((a, b) => b.score - a.score)
       : await api(`/api/search?q=${encodeURIComponent(s)}&limit=60`).then((r) => (r.tracks || []).map((t, i) => ({ t, score: 100 - i, hits: 1 }))).catch(() => []);
     const inLibrary = scored.length > 0;
+    if (!inLibrary && !(all || []).length && mode !== 'ladder') {
+      // the Windows build starts with an empty library: an empty result list reads as "search
+      // is broken", so say what is actually true and point at the two ways to fill it
+      res.innerHTML = `<div class="empty">${esc(tr('Your library is empty. Add a folder in Settings, or use the web sources below.'))}</div>`;
+    }
     if (inLibrary) {
       const top = scored[0].t; registerRow(top);
       const topEl = document.createElement('div');

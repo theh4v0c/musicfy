@@ -13,6 +13,7 @@ const RK = require('../core/rowkey.js');
 const TW = require('../core/tagwrite.js');
 const ZS = require('../core/zipstream.js');
 const YW = require('../core/ytdlp.js');
+const AN = require('../core/analyze.js');
 const { execFileSync } = require('node:child_process');
 const A = require('../core/agent.js');
 const G = require('../core/genre.js');
@@ -797,4 +798,13 @@ test('yt-dlp output: UTF-8 when it is UTF-8, cp1252 when it is not', async () =>
   assert.equal(YW.decode(Buffer.from('Ж', 'utf8')), 'Ж', 'valid UTF-8 outside latin1 still decodes');
   assert.equal(YW.decode(''), '');
   assert.equal(YW.decode(null), '');
+});
+
+/* The background analyser only filled the never-analysed rows, so rows written by an older
+ * analyser stayed "outdated" for ever and Prep looked stuck. */
+test('analysis: never first, then outdated, then nothing', async () => {
+  assert.equal(AN.nextScope({ never: 1700, outdated: 812 }), 'never');
+  assert.equal(AN.nextScope({ never: 0, outdated: 812 }), 'outdated');
+  assert.equal(AN.nextScope({ never: 0, outdated: 0 }), null);
+  assert.equal(AN.nextScope(null), null);
 });

@@ -139,6 +139,15 @@ function status(db) {
   };
 }
 
+/* What the background pass should do next: fill rows that were never analysed, then refresh
+ * rows an older analyser wrote. Null when everything is current. Pure, so it can be proven. */
+function nextScope(status) {
+  if (!status) return null;
+  if (Number(status.never) > 0) return 'never';
+  if (Number(status.outdated) > 0) return 'outdated';
+  return null;
+}
+
 // analyse one track on demand: only set tracks need BPM/key, not the whole library
 async function runOne(db, trackId) {
   ensureColumns(db);
@@ -159,4 +168,4 @@ async function runOne(db, trackId) {
   return { id: f.id, bpm: r.bpm, key: r.key, key_scale: r.key_scale, cues: (r.beat_grid || []).length };
 }
 
-module.exports = { run, status, ensureColumns, runOne, missingInterpreter, ANALYSIS_VERSION };
+module.exports = { run, status, ensureColumns, runOne, missingInterpreter, nextScope, ANALYSIS_VERSION };

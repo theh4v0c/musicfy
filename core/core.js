@@ -639,8 +639,12 @@ setTimeout(() => { resumeQueuedDownloads().catch(() => {}); }, 7000);
 setInterval(() => {
   try {
     const st = analyze.status(db);
-    if (!st.active && st.never > 0) {
-      analyze.run(db, { scope: 'never', limit: Math.min(25, st.never), workers: 2 })
+    // "never" first, then rows written by an older analyser. Refreshing only the never-analysed
+    // left 812 rows permanently "outdated": their cue points never arrived, so Prep looked stuck.
+    const scope = analyze.nextScope(st);
+    const left = scope === 'outdated' ? st.outdated : st.never;
+    if (!st.active && scope) {
+      analyze.run(db, { scope, limit: Math.min(40, left), workers: 2 })
         .then((r) => {
           if (r && r.error) { console.error('[analyze] cannot progress:', r.error); return; }
           console.log('[analyze] auto', JSON.stringify(r).slice(0, 120));
@@ -2878,7 +2882,7 @@ const server = http.createServer(async (req, res) => {
 
       // sovereign rungs only: yt-dlp (YouTube) + SoundCloud + Internet Archive. No accounts anywhere.
       const artistOnly = !/\s+-\s+/.test(q);
-      const lim = artistOnly ? { ytm: 60, sc: 25, ia: 20 } : { ytm: 40, sc: 16, ia: 14 };
+      const lim = artistOnly ? { ytm: 40, sc: 25, ia: 20 } : { ytm: 30, sc: 16, ia: 14 };
       // ask the catalogue who this actually is before ranking anything
       let canonical = null;
       try {
@@ -2906,18 +2910,36 @@ const server = http.createServer(async (req, res) => {
         seed.duration = ownedCanonical.duration || seed.duration;
       }
 
-      const [yt, sc, ia] = await Promise.all([
-        ytdlp.searchYouTubeMusic(q, { limit: lim.ytm }).catch(() => []),
-        ytdlp.searchSoundcloud(seed, { limit: lim.sc }).catch(() => []),
-        archive.searchArchive(seed, { limit: lim.ia }).catch(() => []),
+      /* Each rung gets its own budget. On a Pi one yt-dlp search takes 4-8 s, so waiting for
+       * the slowest source made the whole search feel dead; a rung that misses its budget is
+       * reported as partial and the rest of the answer goes out now. */
+      let partial = false;
+      const budget = (promise, ms, label) => Promise.race([
+        promise.catch(() => []),
+        new Promise((resolve) => setTimeout(() => { partial = true; console.error('[search] slow rung:', label); resolve([]); }, ms)),
       ]);
+      /* The listing has to carry the channel and the length, because that is what the match
+       * rules read: a YouTube Music listing ships neither, so it needed one yt-dlp call per row
+       * (4 s on a Pi) before it could be judged. The plain YouTube listing carries both in a
+       * single call in ~2 s. YouTube Music stays the rung for downloading, where the extra
+       * detail is worth its cost; the other rungs are a fallback, not a per-query tax. */
+      // "sade" is the whole query; asking YouTube for "sade sade" was a worse search than
+      // asking for what the person typed
+      const yt = await budget(ytdlp.searchYoutube({ artist: artistOnly ? '' : artist, title: artistOnly ? q : (title || q) }, { limit: lim.ytm }), 8000, 'youtube');
+      let sc = [], ia = [];
+      if (yt.length < 3) {
+        [sc, ia] = await Promise.all([
+          budget(ytdlp.searchSoundcloud(seed, { limit: lim.sc }), 5000, 'soundcloud'),
+          budget(archive.searchArchive(seed, { limit: lim.ia }), 4000, 'archive'),
+        ]);
+      }
 
       // only the music.youtube.com catalogue: the plain youtube sweep was the source of random uploads
       for (const c of yt) {
         const up = String(c.artist || c.uploader || '');
         c.official = /-\s*Topic$/i.test(up) || /vevo$/i.test(up);
       }
-      const all = [...yt, ...sc, ...ia]
+      let all = [...yt, ...sc, ...ia]
         .map((c) => {
           // thumbnails: youtube mqdefault, archive item image
           if (c.rung === 'yt-dlp' && c.id) c.thumb = `https://i.ytimg.com/vi/${c.id}/mqdefault.jpg`;
@@ -2951,25 +2973,27 @@ const server = http.createServer(async (req, res) => {
           if (c.rung === 'archive') return true;
           const title = String(c.title || c.filename || '');
           const low = title.toLowerCase();
-          // things that are videos about music rather than music
-          if (/\b(lyrics?|lyric video|official video|video|interview|news|documentary|reaction|tutorial|podcast|episode|radio show|tribute|karaoke|unboxing|review|breakdown|behind the scenes|the making of|making of|story of|explained|sessions?|live at|concert|full album|mixtape|compilation|mix)\b/.test(low)) return false;
+          // things that are videos about music rather than music. Marked, not dropped: a
+          // search for "love" is mostly "(Official Video)" titles, and dropping them all
+          // turned a normal query into an empty page. The clean rows win when there are any.
+          if (/\b(lyrics?|lyric video|official video|video|interview|news|documentary|reaction|tutorial|podcast|episode|radio show|tribute|karaoke|unboxing|review|breakdown|behind the scenes|the making of|making of|story of|explained|sessions?|live at|concert|full album|mixtape|compilation|mix)\b/.test(low)) c.noisy = true;
           if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(title)) return false;
           if (title.length > 90 && title === title.toUpperCase()) return false;
           // 30 second previews and stingers are not the track
           if (c.duration && c.duration < 3) return false;
-          // an artist query should match the start of the title, not appear anywhere
+          // An artist query prefers rows where the artist leads the title or is the uploader.
+          // They are marked rather than dropped: "love" is a word as often as it is an artist,
+          // and dropping every row it does not lead turned a normal search into no results.
           if (artistOnly && (c.rung === 'yt-dlp' || c.rung === 'ytmusic') && !c.official) {
-            // random uploads only pass if the artist literally leads the title
             const n0 = normalize(c._rawTitle || title);
             const a0 = normalize(q);
-            if (a0 && !n0.startsWith(a0) && !n0.startsWith('the ' + a0)) return false;
+            if (a0 && !n0.startsWith(a0) && !n0.startsWith('the ' + a0)) c.artist_only_miss = true;
           }
           if (artistOnly) {
             const n = normalize(c._rawTitle || title);
             const a = normalize(q);
             const byUploader = normalize(c.artist || c.uploader || '');
-            // the artist must lead the title, or be the uploader; "someone else - artist" is not their track
-            if (a && !(n.startsWith(a) || n.startsWith('the ' + a) || byUploader.startsWith(a))) return false;
+            if (a && !(n.startsWith(a) || n.startsWith('the ' + a) || byUploader.startsWith(a))) c.artist_only_miss = true;
           }
           return true;
         })
@@ -2985,6 +3009,19 @@ const server = http.createServer(async (req, res) => {
         })
         .sort((a, b) => b.score - a.score || QUALITY_RANK(b) - QUALITY_RANK(a))
         .slice(0, 40);
+
+      // keep the strict rows when there are enough of them, otherwise let the marked ones
+      // through untouched: a search answers with what exists, not with an empty page
+      if (artistOnly) {
+        const strictRows = all.filter((c) => !c.artist_only_miss);
+        if (strictRows.length >= 3) all = strictRows;
+        else for (const c of all) delete c.artist_only_miss;
+      }
+      {
+        const clean = all.filter((c) => !c.noisy);
+        if (clean.length >= 5) all = clean;
+        else for (const c of all) delete c.noisy;
+      }
 
       // when the query names an artist and several candidates carry that artist,
       // drop the ones by other people entirely
@@ -3003,6 +3040,8 @@ const server = http.createServer(async (req, res) => {
         seen.add(key);
         deduped.push(c);
       }
+      // an empty search is worth one line: a slow rung or a filter stricter than the query
+      if (!deduped.length) console.error('[search] empty', JSON.stringify({ q, yt: yt.length, sc: sc.length, ia: ia.length, all: all.length, partial }));
       // albums you own, plus archive collections (they hold whole track lists)
       const albums = db.prepare(`SELECT album AS name, artist, COUNT(*) n FROM tracks
         WHERE album IS NOT NULL AND album != '' AND lower(album) LIKE ?
@@ -3035,7 +3074,9 @@ const server = http.createServer(async (req, res) => {
 
       // the catalogue section: what a music app would show, independent of what the web has
       let catalogue = { songs: [], albums: [], artists: [] };
-      try { catalogue = await identity.catalog(q, { songs: 40, albums: 12, artists: 6 }); } catch {}
+      // the catalogue block is decoration next to the ladder; it used to add 2-4 s to every
+      // search because it is a second network round trip, so it gets its own small budget
+      try { catalogue = await budget(identity.catalog(q, { songs: 40, albums: 12, artists: 6 }), 1500, 'catalogue'); } catch {}
 
       const payload = {
         query: q, normalized: normalize(q), results: deduped.slice(0, 80), artistOnly,
@@ -3046,9 +3087,12 @@ const server = http.createServer(async (req, res) => {
         library: libraryHits.map((t) => ({ id: t.id, title: t.title, artist: t.artist, album: t.album,
           duration: t.duration, isrc: t.isrc, bpm: t.bpm, key: t.key, has_file: !!t.has_file })),
         albums: [...albums.map((a) => ({ ...a, kind: 'library' })), ...archiveAlbums],
-        rungs: ['ytmusic', 'soundcloud', 'bandcamp', 'archive'], connected: true,
+        rungs: ['ytmusic', 'soundcloud', 'bandcamp', 'archive'], connected: true, partial,
       };
-      ladderCache.set(cacheKey, { exp: Date.now() + LADDER_TTL, payload });
+      // an empty answer is cached only briefly: a slow rung or a filter must not poison the
+      // query for five minutes, which is exactly what made "love" keep returning nothing
+      const ttl = payload.results.length ? LADDER_TTL : 20 * 1000;
+      ladderCache.set(cacheKey, { exp: Date.now() + ttl, payload });
       if (ladderCache.size > 200) ladderCache.delete(ladderCache.keys().next().value);
       return json(res, 200, payload);
     }

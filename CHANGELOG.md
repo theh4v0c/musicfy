@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.81 — 2026-12-10
+
+- **Web search is 3–6× faster and stops lying about "no results".** Measured on the Pi:
+  12.8–20.8 s before, **2.5–6 s** now, 9–15 ms when the query is warm.
+  - The listing now comes from one YouTube search that carries the channel and the length in
+    a single call (~2 s). The YouTube Music listing has neither, so it needed one extra
+    `yt-dlp` call per row (4 s) before a row could be judged; it stays the rung for downloads.
+  - Every rung has a budget (YouTube 8 s, SoundCloud 5 s, Archive 4 s, catalogue 1.5 s), so one
+    slow source cannot hold the page. A rung that misses it is reported as `partial`.
+  - Rows titled "(Official Video)", "(Lyrics)", "(Audio)" are **marked**, not dropped: a search
+    for "love" is mostly those, and dropping them all returned an empty page. Clean rows still
+    win when there are enough of them; the same rule applies to an artist-only query.
+  - An empty answer is cached for 20 s instead of 5 minutes: a transient slow rung used to
+    poison the query for the whole cache window.
+  - An empty library now says so in the search view instead of showing nothing.
+- **The analyser no longer leaves rows permanently outdated.** The background pass only filled
+  rows that had *never* been analysed, so rows written by an older analyser stayed "outdated"
+  for ever (812 of them on the reference library). It now does `never` first, then `outdated`,
+  40 rows per pass; `nextScope()` is a pure function with a test.
+- **The greeting varies by day.** One variant per calendar day (salutation and fact sentence),
+  consecutive days never repeat, and no state is stored.
+
 ## 0.8.80 — 2026-12-09
 
 - **The macOS locale trim looked in the wrong directory.** On macOS Electron keeps its
