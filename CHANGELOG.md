@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.82 — 2026-12-10
+
+- **The docs now say Windows runs.** README and INSTALL still claimed native Windows was
+  unsupported while a staged build had been booting, downloading and exporting ZIPs on
+  Windows 10. They now describe the native route that was actually tested (Node 22+,
+  `ffmpeg.exe`/`ffprobe.exe`/`yt-dlp.exe`, `MUSICFY_HOME`, `node core/core.js`), with Docker
+  and WSL2 as alternatives, and state what is still missing: no installer or desktop app for
+  Windows yet, and no BPM/key analysis without a Python environment.
+- DOCS.md gains a Windows section with the platform facts that cost time to find: the required
+  home, the cp1252 output of the frozen yt-dlp, the streamed ZIP with no `zip` binary, the
+  analyser capability flag, and the shell's direct use of `yt-dlp.exe`.
+
 ## 0.8.81 — 2026-12-10
 
 - **Web search is 3–6× faster and stops lying about "no results".** Measured on the Pi:

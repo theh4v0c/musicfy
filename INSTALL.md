@@ -22,7 +22,7 @@ to reach the computer.
 |---|---|
 | **macOS 13+** (Apple Silicon or Intel) | Follow **Mac** below. |
 | **64-bit Linux** (Debian, Ubuntu, Mint, Pop!_OS, Fedora, Arch and similar) | Follow **Linux** below. |
-| **Windows 10 or 11** | Follow **Windows** below. Native Windows is not supported; use Docker Desktop or WSL2. |
+| **Windows 10 or 11** | Native (preview) from source, or Docker Desktop / WSL2. Follow **Windows** below. |
 | **NAS / home server** | Follow **Docker** below if it can run Linux containers. |
 | **Phone or tablet** | Do not install the server here. Open the address of the computer that runs it. |
 
@@ -350,10 +350,52 @@ commands are the same on Linux.
 
 ## 5. Windows
 
-Native Windows is not supported because MUSICFY expects Unix-style Python environments
-and ffmpeg. There are two working routes.
+MUSICFY runs natively on Windows 10/11 x64 from the source tree. There is no Windows
+installer or desktop app published yet, and BPM/key analysis needs a Python environment that
+these steps do not install (Prep says "not installed" and hides the button). Everything else
+works: library, playlists, downloads, streaming, covers, ZIP export and remote control.
 
-### Windows option A: Docker Desktop (recommended)
+### Windows option A: native (preview)
+
+You need **Node.js 22 or newer** (x64), **ffmpeg**, **ffprobe** and **yt-dlp**.
+
+1. Install Node.js from <https://nodejs.org> (LTS, x64). Close and reopen PowerShell.
+2. Download the project: open <https://github.com/theh4v0c/musicfy>, **Code** →
+   **Download ZIP**, extract it so that `C:\musicfy\package.json` exists.
+3. Put the three programs in `C:\musicfy\bin`:
+
+   ```powershell
+   mkdir C:\musicfy\bin
+   ```
+
+   - **ffmpeg and ffprobe:** download
+     <https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip>, open it, and copy
+     `ffmpeg.exe` and `ffprobe.exe` from its `bin` folder into `C:\musicfy\bin`.
+   - **yt-dlp:** download
+     <https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe> into
+     `C:\musicfy\bin`.
+
+4. Start the engine. Paste this whole block into PowerShell:
+
+   ```powershell
+   $env:MUSICFY_HOME = "$env:APPDATA\MUSICFY"
+   $env:MUSICFY_FFMPEG = "C:\musicfy\bin\ffmpeg.exe"
+   $env:MUSICFY_FFPROBE = "C:\musicfy\bin\ffprobe.exe"
+   $env:MUSICFY_YTDLP = "C:\musicfy\bin\yt-dlp.exe"
+   $env:MUSICFY_BIND = "127.0.0.1"
+   node C:\musicfy\core\core.js
+   ```
+
+5. Open <http://localhost:8710>.
+
+Stop it with `Ctrl + C`. It runs in that window: to start it again, paste the same block.
+To reach it from other devices on the house, remove the `MUSICFY_BIND` line and allow Node
+through the Windows Firewall prompt.
+
+`MUSICFY_HOME` is required on Windows: without it the default data folder is `/opt/musicfy`.
+Your library and database live in `%APPDATA%\MUSICFY`.
+
+### Windows option B: Docker Desktop
 
 1. Install **Docker Desktop** from <https://www.docker.com/products/docker-desktop/>.
    Restart the computer when it asks.
@@ -405,7 +447,7 @@ docker rm -f musicfy
 docker run -d --name musicfy -p 8710:8710 -v musicfy-data:/data -v C:\music:/music -e MUSICFY_TOKEN=replace-with-a-long-random-text musicfy
 ```
 
-### Windows option B: WSL2
+### Windows option C: WSL2
 
 1. Install WSL2 and Ubuntu from the Microsoft Store or with `wsl --install` in PowerShell.
 2. Open the Ubuntu app.

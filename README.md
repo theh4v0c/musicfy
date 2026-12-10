@@ -111,8 +111,13 @@ for the package names.
 
 ### Windows
 
-Native Windows is not supported. Use **Docker Desktop** or **WSL2** and follow the
-step-by-step guide: [Windows instructions in INSTALL.md](INSTALL.md#5-windows).
+Windows 10/11 on x64 runs from source today: Node.js 22+, ffmpeg, ffprobe and `yt-dlp.exe`,
+then `node core/core.js`. Step by step: [Windows in INSTALL.md](INSTALL.md#5-windows).
+
+There is no Windows installer or desktop app published yet, and BPM/key analysis needs a
+Python environment that the steps do not install; the interface says so in Prep. Everything
+else runs: library, playlists, downloads, streaming, covers, ZIP export and the remote.
+Docker Desktop and WSL2 remain supported alternatives.
 
 ### Install with an agent
 
@@ -133,7 +138,7 @@ fails.
 |---|---|---|
 | **macOS** 13 or newer, Apple Silicon or Intel | `install.sh`, or Docker | supported |
 | **Linux** 64-bit, Debian/Ubuntu and similar | `install.sh`, systemd or the `musicfy` command | supported and tested on Debian/Ubuntu |
-| **Windows 10/11** | Docker Desktop, or WSL2 with Ubuntu and then the Linux steps | supported through Linux; native Windows is not supported |
+| **Windows 10/11** | native from source (preview), or Docker Desktop / WSL2 | native runs; no installer or desktop app yet, no BPM/key analysis |
 | **NAS / home server** | Docker, 64-bit amd64 or arm64 | supported when the NAS can run Linux containers |
 | **VPS / cloud server** | the Linux steps on the server; keep the bind on `127.0.0.1`, run `musicfy netcheck`, then use a domain ([DOMAIN.md](DOMAIN.md)) or an SSH tunnel | supported; do not expose 8710 directly |
 | **Phone or tablet** | no; it is a browser client for the computer above | use the browser |

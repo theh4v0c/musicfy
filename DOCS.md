@@ -772,6 +772,28 @@ attribute inside the user gesture, and the browser's own downloader carries the 
 into a blob and clicking it after an `await` loses the gesture on iOS (the download is silently
 refused) and buffers the whole set in the page.
 
+## Windows
+
+Windows 10/11 x64 runs the same engine from source: Node 22+, `ffmpeg.exe`, `ffprobe.exe`
+and `yt-dlp.exe` in one folder, `MUSICFY_HOME` pointing at `%APPDATA%\MUSICFY`, then
+`node core/core.js`. There is no installer or desktop app for Windows yet; the portable app
+that was tested is a staged Electron tree (`MUSICFY.exe`, `resources/app`, `resources/bin`).
+
+Platform facts that are not obvious:
+
+- `MUSICFY_HOME` is not optional. The defaults in `core/paths.js` are POSIX (`/opt/musicfy`),
+  and the desktop shell sets the home to `%APPDATA%\MUSICFY` itself.
+- `yt-dlp` is a frozen Python binary and writes non-ASCII text to a pipe in the ANSI code
+  page. `core/ytdlp.js` reads raw bytes and decodes strictly as UTF-8 first, falling back to
+  cp1252, or "José" becomes a replacement character in the library.
+- The playlist ZIP is written by `core/zipstream.js`; there is no `zip` binary on Windows and
+  none is needed.
+- The analyser is a Python environment. On Windows `GET /api/analyze/status` reports
+  `available: false` and the Prep page says so; installing the analyser later only flips that
+  flag.
+- The desktop shell has no `/bin/sh`, so `desktop/main.js` uses `yt-dlp.exe` directly on
+  Windows instead of writing the POSIX wrapper it uses on macOS and Linux.
+
 ## The desktop shell
 
 The shell starts the core, waits for `/health`, then loads it in a window. Each stage appends
