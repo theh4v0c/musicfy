@@ -14,6 +14,7 @@ const TW = require('../core/tagwrite.js');
 const ZS = require('../core/zipstream.js');
 const YW = require('../core/ytdlp.js');
 const AN = require('../core/analyze.js');
+const FO = require('../core/folder.js');
 const { execFileSync } = require('node:child_process');
 const A = require('../core/agent.js');
 const G = require('../core/genre.js');
@@ -807,4 +808,20 @@ test('analysis: never first, then outdated, then nothing', async () => {
   assert.equal(AN.nextScope({ never: 0, outdated: 812 }), 'outdated');
   assert.equal(AN.nextScope({ never: 0, outdated: 0 }), null);
   assert.equal(AN.nextScope(null), null);
+});
+
+/* A folder with store-locked files must say "2 protected", not "2 missing": iTunes purchases
+ * (.m4p) and Audible (.aax) are not audio this engine can play, and a scan that treats them
+ * as broken is a bug report waiting to happen. */
+test('scan: store-locked files are counted, not treated as music', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfwalk-'));
+  fs.writeFileSync(path.join(dir, 'a.m4p'), 'x');
+  fs.writeFileSync(path.join(dir, 'b.aax'), 'x');
+  fs.writeFileSync(path.join(dir, 'c.mp3'), 'x');
+  fs.mkdirSync(path.join(dir, 'sub'));
+  fs.writeFileSync(path.join(dir, 'sub', 'd.m4p'), 'x');
+  const found = FO.walk(dir);
+  assert.equal(found.audio.length, 1);
+  assert.equal(found.protected, 3);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

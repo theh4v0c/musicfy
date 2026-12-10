@@ -4212,6 +4212,8 @@ async function renderSettings() {
         if (st.skipped) bits.push(count(st.skipped, 'known one', 'known many'));
         if (st.missing) bits.push(count(st.missing, 'missing one', 'missing many'));
         if (st.playlists) bits.push(count(st.playlists, 'playlist one', 'playlist many'));
+        // store-locked files (m4p, aax) are not missing files: say how many were passed over
+        if (st.protected) bits.push(count(st.protected, 'protected one', 'protected many'));
         out.textContent = st.error
           ? `${tr('Scan stopped:')} ${st.error}`
           : `${Number(st.total).toLocaleString(LOC())} ${tr('files read')}${bits.length ? ` - ${bits.join(', ')}` : ''}.`;
@@ -4955,8 +4957,10 @@ async function renderSearch() {
     setsEl.innerHTML = '';
     if (!needle) return;
     const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const hits = (state.playlists || []).filter((p) => fold(p.name).includes(fold(needle))).slice(0, 8);
-    if (!hits.length) return;
+    const matches = (state.playlists || []).filter((p) => fold(p.name).includes(fold(needle)));
+    if (!matches.length) return;
+    // a search answers the question; the whole playlist catalogue belongs to the Library
+    const hits = matches.slice(0, 3);
     const head = document.createElement('div');
     head.className = 'sec-title';
     head.textContent = tr('Playlists');
@@ -4965,6 +4969,14 @@ async function renderSearch() {
     grid.className = 'pgrid';
     hits.forEach((p) => grid.appendChild(pcard(p)));
     setsEl.appendChild(grid);
+    if (matches.length > hits.length) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn btn-ghost search-seeall';
+      more.textContent = `${tr('See all')} ${matches.length} ${tr('playlists')}`;
+      more.onclick = () => { state.plFilter = needle; nav('library'); };
+      setsEl.appendChild(more);
+    }
   };
   // typing fires a query per pause; a slow answer must never overwrite a newer one
   let drawSeq = 0;

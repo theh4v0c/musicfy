@@ -772,6 +772,33 @@ attribute inside the user gesture, and the browser's own downloader carries the 
 into a blob and clicking it after an `await` loses the gesture on iOS (the download is silently
 refused) and buffers the whole set in the page.
 
+## Language
+
+`web/i18n.js` picks Portuguese when **any** of `navigator.languages` starts with `pt`, not only
+the first: a browser whose UI is English on a Portuguese machine still lists `pt-BR` further
+down, and the app follows the language the person reads. An explicit choice (Settings, or the
+onboarding buttons) is stored in `localStorage` as `mf-lang` and wins from then on. The server
+never decides the language; it receives `x-mf-lang` with each request for the model's prose.
+
+## Music folders and store-locked files
+
+`MUSICFY_MUSIC_ROOTS` is the list a scan may read and the Settings picker offers. With it unset
+the roots default to `~/Music` (`%USERPROFILE%\Music` on Windows), so a fresh install has
+somewhere to point. Nothing is imported automatically: a folder is scanned only when it is
+chosen.
+
+`core/folder.js` skips store-locked files and counts them instead of treating them as broken
+audio: `.m4p` (Apple protected AAC), `.aax` and `.aa` (Audible). The scan result reports
+"N protected" next to added/linked/missing, so a folder of iTunes purchases reads as DRM, not
+as a failed import. A FairPlay `.m4a` that carries the `drms` atom but not the `.m4p`
+extension is not detected at scan time; it fails at playback like any undecodable file.
+
+## Search
+
+The search view answers with the library and up to three matching playlists; when more match,
+a button says how many and opens the Playlists view with the same filter applied. The whole
+playlist catalogue belongs to the Library, not to a search result.
+
 ## Windows
 
 Windows 10/11 x64 runs the same engine from source: Node 22+, `ffmpeg.exe`, `ffprobe.exe`

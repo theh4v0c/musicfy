@@ -991,10 +991,15 @@ function localRequest(req) {
   // behind Caddy the peer is loopback; a forwarded header means the caller is not
   return loop && !req.headers['x-forwarded-for'];
 }
+/* The folders a scan may read and the picker offers. MUSICFY_MUSIC_ROOTS wins; with nothing
+ * set, the folder every desktop OS has is the starting point, so a fresh install has somewhere
+ * to point instead of an empty dialog. */
 function musicRoots() {
-  return String(process.env.MUSICFY_MUSIC_ROOTS || '')
-    .split(path.delimiter).map((r) => r.trim()).filter(Boolean)
-    .map((r) => folderLib.realish(r));
+  const env = String(process.env.MUSICFY_MUSIC_ROOTS || '').trim();
+  const roots = env
+    ? env.split(path.delimiter).map((r) => r.trim()).filter(Boolean)
+    : [path.join(os.homedir(), 'Music')];
+  return roots.map((r) => folderLib.realish(r));
 }
 function withinMusicRoots(target) {
   const real = folderLib.realish(target);
@@ -1125,7 +1130,7 @@ async function adoptOneFile(file, hint) {
 async function runFolderAdopt(target, { local }) {
   Object.assign(adoptState, {
     running: true, target, startedAt: Date.now(), finishedAt: null,
-    total: 0, done: 0, added: 0, linked: 0, skipped: 0, missing: 0,
+    total: 0, done: 0, added: 0, linked: 0, skipped: 0, missing: 0, protected: 0,
     playlists: 0, playlist_tracks: 0, truncated: false, error: null,
   });
   const allowed = (p) => local || withinMusicRoots(p).ok;
@@ -1150,6 +1155,7 @@ async function runFolderAdopt(target, { local }) {
     } else if (stat.isDirectory()) {
       const found = folderLib.walk(target);
       adoptState.truncated = found.truncated;
+      adoptState.protected = found.protected || 0;
       audio = found.audio.slice();
       for (const file of found.playlists) {
         if (!allowed(file)) continue;

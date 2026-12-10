@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.83 — 2026-12-10
+
+- **The interface follows the operating system's language, not just its first entry.**
+  `navigator.languages` is read as a list and any `pt` selects Portuguese; before, only the
+  first language counted, so an English browser on a Portuguese machine stayed English.
+  Verified in a browser with `locale: pt-BR`: `html lang=pt-BR`, navigation reads Início /
+  Buscar / Biblioteca.
+- **Search shows three playlists, then "See all N".** A search for a common word no longer
+  fills the page with the playlist catalogue; the button opens the Playlists view with the same
+  filter already applied. Verified: six matching playlists render three cards and a button that
+  says six.
+- **The usual music folder is the default root, and store-locked files are counted.**
+  With `MUSICFY_MUSIC_ROOTS` unset, the roots fall back to `~/Music`
+  (`%USERPROFILE%\Music` on Windows), so a fresh install has somewhere to point. A scan now
+  counts `.m4p`, `.aax` and `.aa` as **protected** and reports "N protected" instead of leaving
+  them out silently or calling them missing. Nothing is imported without being chosen.
+
 ## 0.8.82 — 2026-12-10
 
 - **The docs now say Windows runs.** README and INSTALL still claimed native Windows was

@@ -6,8 +6,14 @@
   const KEY = 'mf-lang';
   const supported = ['en', 'pt-BR'];
   const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
-  const browser = String(navigator.language || navigator.languages?.[0] || 'en');
-  const lang = supported.includes(saved) ? saved : (browser.toLowerCase().startsWith('pt') ? 'pt-BR' : 'en');
+  /* The operating system's language list, not just its first entry: a browser whose UI is
+   * English on a Portuguese machine still sends pt-BR further down the list, and the person
+   * expects the app in the language they read. */
+  const list = (navigator.languages && navigator.languages.length)
+    ? navigator.languages
+    : [navigator.language || 'en'];
+  const speaksPt = list.some((l) => String(l || '').toLowerCase().startsWith('pt'));
+  const lang = supported.includes(saved) ? saved : (speaksPt ? 'pt-BR' : 'en');
   document.documentElement.lang = lang;
 
   const pt = {
@@ -524,6 +530,8 @@
     'is playing': 'está tocando',
     'Choose': 'Escolher',
     'Tap to start playback': 'Toque para iniciar a reprodução',
+    'protected one': 'protegido por DRM',
+    'protected many': 'protegidos por DRM',
     'Your library is empty. Add a folder in Settings, or use the web sources below.': 'Sua biblioteca está vazia. Adicione uma pasta nas Configurações ou use as fontes da web abaixo.',
     'Still up': 'Ainda acordado',
     'Night owl': 'Coruja',

@@ -13,6 +13,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const AUDIO = new Set(['.mp3', '.flac', '.m4a', '.aac', '.ogg', '.opus', '.wav', '.aif', '.aiff']);
+/* Files that are locked by a store: Apple's protected AAC (.m4p), Audible (.aax/.aa).
+ * They are not audio this app can play, and a scan that counts them as "missing" reads as
+ * a bug. They are counted and reported instead. */
+const PROTECTED = new Set(['.m4p', '.aax', '.aa']);
 const SKIP_DIR = /^(?:\.|#recycle|@eaDir|lost\+found|node_modules|System Volume Information)$/i;
 
 /* ---------- small helpers ---------- */
@@ -117,6 +121,7 @@ const number = (v) => {
 function walk(root, { maxDepth = 8, maxFiles = 20000 } = {}) {
   const audio = [];
   const playlists = [];
+  let protectedCount = 0;
   let truncated = false;
   const visit = (dir, depth) => {
     let entries;
@@ -133,13 +138,14 @@ function walk(root, { maxDepth = 8, maxFiles = 20000 } = {}) {
       if (!isFile) continue;
       const ext = path.extname(e.name).toLowerCase();
       if (AUDIO.has(ext)) audio.push(p);
+      else if (PROTECTED.has(ext)) protectedCount += 1;
       else if (ext === '.nml' || ext === '.m3u' || ext === '.m3u8' || ext === '.pls' || ext === '.xml') playlists.push(p);
     }
   };
   visit(root, 0);
   audio.sort();
   playlists.sort();
-  return { audio, playlists, truncated };
+  return { audio, playlists, truncated, protected: protectedCount };
 }
 
 /* ---------- Traktor NML ---------- */

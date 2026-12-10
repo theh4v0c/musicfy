@@ -282,14 +282,16 @@ test('settings cards keep one vertical rhythm', { skip }, async () => {
 test('every kind of greeting fact renders its sentence and its action', { skip }, async () => {
   const track = (await (await fetch(`${core.base}/api/tracks`)).json())[0];
   assert.ok(track, 'a track to put behind the button');
+  // the wording varies by day on purpose, so the test asserts the data and the action,
+  // not one frozen sentence
   const kinds = [
-    ['hour', { kind: 'hour', artist: 'Raxon' }, { kind: 'hour', artist: 'Raxon', tracks: [track] }, /This hour sounds like Raxon\./, 'Play this hour'],
-    ['stranger', { kind: 'stranger', never: 1200, total: 2500 }, { kind: 'stranger', never: 1200, total: 2500, tracks: [track] }, /1,200 of your 2,500 tracks have never been played\./, 'Dig one out'],
-    ['stale', { kind: 'stale', album: 'Blume der Nacht', days: 34 }, { kind: 'stale', album: 'Blume der Nacht', days: 34, tracks: [track] }, /Blume der Nacht has not been on in 34 days\./, 'Play the album'],
-    ['new', { kind: 'new', count: 12, unheard: 5 }, { kind: 'new', count: 12, unheard: 5, tracks: [track] }, /12 new tracks this week, 5 still unheard\./, 'Play the new ones'],
-    ['leftoff', { kind: 'leftoff', title: 'Organic Bowls', hhmm: '13:00' }, null, /You left off on .Organic Bowls. at 13:00\./, null],
+    ['hour', { kind: 'hour', artist: 'Raxon' }, { kind: 'hour', artist: 'Raxon', tracks: [track] }, ['Raxon'], 'Play this hour'],
+    ['stranger', { kind: 'stranger', never: 1200, total: 2500 }, { kind: 'stranger', never: 1200, total: 2500, tracks: [track] }, ['1,200', '2,500'], 'Dig one out'],
+    ['stale', { kind: 'stale', album: 'Blume der Nacht', days: 34 }, { kind: 'stale', album: 'Blume der Nacht', days: 34, tracks: [track] }, ['Blume der Nacht', '34'], 'Play the album'],
+    ['new', { kind: 'new', count: 12, unheard: 5 }, { kind: 'new', count: 12, unheard: 5, tracks: [track] }, ['12', '5'], 'Play the new ones'],
+    ['leftoff', { kind: 'leftoff', title: 'Organic Bowls', hhmm: '13:00' }, null, ['Organic Bowls', '13:00'], null],
   ];
-  for (const [kind, fact, action, sentence, label] of kinds) {
+  for (const [kind, fact, action, mustSay, label] of kinds) {
     const ctx = await browser.newContext({ ...require('playwright').devices['iPhone 13'] });
     const page = await ctx.newPage();
     try {
@@ -299,7 +301,7 @@ test('every kind of greeting fact renders its sentence and its action', { skip }
       await page.goto(`${core.base}/`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('#mast-note .mast-fact', { timeout: 15000 });
       const text = (await page.textContent('#mast-note')).replace(/\s+/g, ' ').trim();
-      assert.match(text, sentence, `${kind}: "${text}"`);
+      for (const part of mustSay) assert.ok(text.includes(part), `${kind}: "${part}" missing from "${text}"`);
       if (label) {
         assert.ok(text.includes(label), `${kind}: no "${label}" action in "${text}"`);
         await page.click('#mast-fact-go');
@@ -554,5 +556,38 @@ test('prep says the analyser is missing and hides its button', { skip }, async (
     });
     assert.match(String(out.text), /analysis is not installed/i, `coverage line reads "${out.text}"`);
     assert.ok(out.hidden && out.disabled, 'the analyse button is not offered');
+  });
+});
+
+test('a Portuguese machine gets a Portuguese interface', { skip }, async () => {
+  const ctx = await browser.newContext({ ...require('playwright').devices['iPhone 13'], locale: 'pt-BR' });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${core.base}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1800);
+    const nav = await page.evaluate(() => [...document.querySelectorAll('.snav-btn')].map((b) => b.textContent.trim()));
+    assert.ok(nav.some((t) => /Início|Buscar|Biblioteca|Listas/.test(t)), `nav reads ${nav.join(' · ')}`);
+    const lang = await page.evaluate(() => document.documentElement.lang);
+    assert.equal(lang, 'pt-BR');
+  } finally { await ctx.close(); }
+});
+
+test('search lists three playlists and offers the rest', { skip }, async () => {
+  await phone(async (page) => {
+    const out = await page.evaluate(async () => {
+      state.playlists = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `Test set ${i}`, n_tracks: 3, owned: 3, kind: 'dj' }));
+      nav('search');
+      await new Promise((r) => setTimeout(r, 600));
+      const q = document.getElementById('q');
+      q.value = 'test';
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 1200));
+      return {
+        cards: document.querySelectorAll('#search-sets .pcard').length,
+        more: (document.querySelector('#search-sets .search-seeall') || {}).textContent || null,
+      };
+    });
+    assert.equal(out.cards, 3, 'three cards, not the whole catalogue');
+    assert.match(String(out.more), /6/, `the button says how many exist (${out.more})`);
   });
 });
