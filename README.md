@@ -7,7 +7,7 @@ One Node service, one SQLite database, no npm dependencies, no account in the pl
 > change between releases. Try it on a copy of a library before depending on it in a shop.
 > `musicfy version` prints the build you are running.
 
-Runs on 64-bit Linux and macOS. Windows works through Docker Desktop or WSL2. See **Which computers it runs on** below.
+Runs on 64-bit Linux and macOS. Windows works on Desktop. See **Which computers it runs on** below.
 
 **Jump to:** [Install](#install) · [Which computers](#which-computers-it-runs-on) · [Screenshots](#a-look) · [What it does](#what-it-does) · [Requirements](#requirements) · [License](#license)
 
