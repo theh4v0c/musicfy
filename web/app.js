@@ -7942,6 +7942,41 @@ async function uploadPlaylistCover(pid) {
   });
 }
 
+/* ============ shortcuts ============ */
+/* One list, shown from Help (desktop) or with ? and Cmd/Ctrl+/. The menu carries the same
+ * actions; the web can only offer the combinations a browser does not claim for itself. */
+const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+const MOD = IS_MAC ? '\u2318' : 'Ctrl';
+const SHORTCUTS = [
+  [`${MOD},`, 'Settings'],
+  [`${MOD} 1`, 'Home'],
+  [`${MOD} 2`, 'Search'],
+  [`${MOD} 3`, 'Library'],
+  [`${MOD} 4`, 'Playlists'],
+  [`${MOD} 5`, 'Prep'],
+  [`${MOD} 6`, 'A&R'],
+  [`${MOD} K`, 'Command palette'],
+  [`${MOD} U`, 'Queue'],
+  [`${MOD} O`, 'Add a music folder'],
+  [`${MOD} /`, 'This list'],
+  ['Space', 'Play or pause'],
+  ['\u2190 \u2192', 'Seek 5 seconds'],
+  ['Esc', 'Close a menu or sheet'],
+];
+
+function showShortcuts() {
+  if (document.querySelector('dialog[open]')) return;
+  const dlg = document.createElement('dialog');
+  dlg.className = 'pair-dlg kbd-dlg';
+  dlg.innerHTML = `<h3>${tr('Keyboard shortcuts')}</h3>
+    <div class="kbd-list">${SHORTCUTS.map(([k, label]) => `<div class="kbd-row"><span>${esc(tr(label))}</span><kbd>${esc(k)}</kbd></div>`).join('')}</div>
+    <div class="pair-actions"><button type="button" class="btn" id="kbd-close">${tr('Done')}</button></div>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  dlg.querySelector('#kbd-close').onclick = () => dlg.close();
+  dlg.addEventListener('close', () => dlg.remove());
+}
+
 /* ============ pairing ============ */
 /* A phone joins by scanning one code. The QR carries the URL and the secret; the secret is
  * single use and expires in five minutes. The response sets an HttpOnly cookie, which is what
@@ -8151,6 +8186,12 @@ document.addEventListener('keydown', (e) => {
   const tag = e.target.tagName;
   const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable;
   if (typing) { if (e.key === 'Escape' && tag === 'INPUT') e.target.blur(); return; }
+  // the shortcut sheet: ? or Cmd/Ctrl + /, never on top of another sheet
+  if (!document.querySelector('dialog[open]') && (((e.metaKey || e.ctrlKey) && e.key === '/') || e.key === '?')) {
+    e.preventDefault();
+    showShortcuts();
+    return;
+  }
   // space belongs to the focused control, not to the player, when a control has focus
   const onControl = e.target.closest && e.target.closest('button, a, [role="button"], [role="slider"]');
   if (e.key === ' ' && !onControl) { e.preventDefault(); togglePlay(); }

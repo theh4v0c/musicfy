@@ -530,6 +530,12 @@
     'is playing': 'está tocando',
     'Choose': 'Escolher',
     'Tap to start playback': 'Toque para iniciar a reprodução',
+    'Keyboard shortcuts': 'Atalhos do teclado',
+    'Add a music folder': 'Adicionar uma pasta de músicas',
+    'This list': 'Esta lista',
+    'Play or pause': 'Reproduzir ou pausar',
+    'Seek 5 seconds': 'Avançar ou voltar 5 segundos',
+    'Close a menu or sheet': 'Fechar um menu ou painel',
     'Open MUSICFY on a phone or tablet and scan one code. Nothing to type, and each device can be revoked here.':
       'Abra o MUSICFY no celular ou tablet e escaneie um código. Nada para digitar, e cada aparelho pode ser revogado aqui.',
     'Open MUSICFY on the phone and scan this code. It works once and expires in five minutes.':

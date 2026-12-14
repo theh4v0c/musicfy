@@ -472,6 +472,11 @@ async function addMusicFolder() {
   for (const folder of filePaths) await scanFolder(folder).catch((e) => notify('MUSICFY', e.message));
 }
 
+/* Menu items drive the page: nav() for views, the player for transport. Everything the menu
+ * offers also has a web shortcut where a browser does not claim the combination. */
+const runInPage = (js) => { try { if (win) win.webContents.executeJavaScript(js).catch(() => {}); } catch {} };
+const go = (view) => runInPage(`nav(${JSON.stringify(view)})`);
+
 function buildMenu() {
   const openData = () => shell.openPath(HOME);
   const openMusic = () => { fs.mkdirSync(MUSIC, { recursive: true }); shell.openPath(MUSIC); };
@@ -480,6 +485,8 @@ function buildMenu() {
       label: 'MUSICFY',
       submenu: [
         { role: 'about', label: say('Sobre o MUSICFY', 'About MUSICFY') },
+        { type: 'separator' },
+        { label: say('Ajustes…', 'Settings…'), accelerator: 'CmdOrCtrl+,', click: () => go('settings') },
         { type: 'separator' },
         { role: 'hide', label: say('Ocultar', 'Hide MUSICFY') },
         { role: 'hideOthers', label: say('Ocultar outros', 'Hide Others') },
@@ -514,16 +521,39 @@ function buildMenu() {
         { type: 'separator' },
         { label: say('Reiniciar o motor', 'Restart engine'), click: restartEngine },
         ]),
-        ...(process.platform === 'darwin' ? [] : [{ role: 'quit' }]),
+        ...(process.platform === 'darwin' ? [] : [
+          { type: 'separator' },
+          { label: say('Ajustes…', 'Settings…'), accelerator: 'CmdOrCtrl+,', click: () => go('settings') },
+          { type: 'separator' },
+          { role: 'quit' },
+        ]),
       ],
     },
     { role: 'editMenu', label: say('Editar', 'Edit') },
     {
       label: say('Visualizar', 'View'),
       submenu: [
+        { label: say('Início', 'Home'), accelerator: 'CmdOrCtrl+1', click: () => go('home') },
+        { label: say('Buscar', 'Search'), accelerator: 'CmdOrCtrl+2', click: () => go('search') },
+        { label: say('Biblioteca', 'Library'), accelerator: 'CmdOrCtrl+3', click: () => go('songs') },
+        { label: say('Listas', 'Playlists'), accelerator: 'CmdOrCtrl+4', click: () => go('library') },
+        { label: say('Preparar', 'Prep'), accelerator: 'CmdOrCtrl+5', click: () => go('djexport') },
+        { label: say('A&R', 'A&R'), accelerator: 'CmdOrCtrl+6', click: () => go('askai') },
+        { type: 'separator' },
+        { label: say('Fila', 'Queue'), accelerator: 'CmdOrCtrl+U', click: () => runInPage("document.getElementById('queue-drawer').hidden=false; renderQueue()") },
+        { label: say('Paleta de comandos', 'Command palette'), accelerator: 'CmdOrCtrl+K', click: () => runInPage("document.getElementById('palette').open ? closePalette() : openPalette()") },
+        { type: 'separator' },
         { role: 'reload', label: say('Recarregar', 'Reload') },
         { role: 'togglefullscreen', label: say('Tela cheia', 'Toggle Full Screen') },
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),
+      ],
+    },
+    {
+      label: say('Reprodução', 'Playback'),
+      submenu: [
+        { label: say('Reproduzir / pausar', 'Play / Pause'), accelerator: 'MediaPlayPause', click: () => runInPage('togglePlay()') },
+        { label: say('Próxima', 'Next'), accelerator: 'MediaNextTrack', click: () => runInPage('nextTrack()') },
+        { label: say('Anterior', 'Previous'), accelerator: 'MediaPreviousTrack', click: () => runInPage('prevTrack()') },
       ],
     },
     { role: 'windowMenu', label: say('Janela', 'Window') },
@@ -531,6 +561,8 @@ function buildMenu() {
       role: 'help',
       label: say('Ajuda', 'Help'),
       submenu: [
+        { label: say('Atalhos do teclado', 'Keyboard shortcuts'), accelerator: 'CmdOrCtrl+/', click: () => runInPage('showShortcuts()') },
+        { type: 'separator' },
         { label: say('Site do projeto', 'Project page'), click: () => shell.openExternal('https://github.com/theh4v0c/musicfy') },
         { label: say('Mostrar log', 'Show log'), click: () => shell.openPath(LOG) },
       ],

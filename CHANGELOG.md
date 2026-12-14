@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.86 — 2026-12-14
+
+- **Keyboard shortcuts, in the menu and in the page.** `Cmd/Ctrl ,` opens Settings (app menu on
+  macOS, File elsewhere), `Cmd/Ctrl 1…6` go to Home, Search, Library, Playlists, Prep and A&R,
+  `Cmd/Ctrl K` opens the palette, `Cmd/Ctrl U` the queue, `Cmd/Ctrl O` adds a music folder, and
+  the media keys drive play/pause, next and previous through a Playback menu.
+- **Help → Keyboard shortcuts**, `?`, or `Cmd/Ctrl /` opens a sheet listing them, with `⌘` on a
+  Mac and `Ctrl` elsewhere. Verified in the browser: 14 rows, centred, the `?` and `Cmd+/` paths
+  both open it.
+
 ## 0.8.85 — 2026-12-14
 
 - **Pairing a phone by QR.** Settings → **Pair a device** issues a five-minute, single-use code

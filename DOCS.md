@@ -772,6 +772,27 @@ attribute inside the user gesture, and the browser's own downloader carries the 
 into a blob and clicking it after an `await` loses the gesture on iOS (the download is silently
 refused) and buffers the whole set in the page.
 
+## Keyboard shortcuts
+
+The desktop menu carries them; the web page carries the ones a browser does not claim. The list
+is also in the app: **Help → Keyboard shortcuts**, `?`, or `Cmd/Ctrl + /`.
+
+| Keys | Action |
+|---|---|
+| `Cmd/Ctrl ,` | Settings |
+| `Cmd/Ctrl 1…6` | Home, Search, Library, Playlists, Prep, A&R |
+| `Cmd/Ctrl K` | Command palette |
+| `Cmd/Ctrl U` | Queue |
+| `Cmd/Ctrl O` | Add a music folder |
+| `Cmd/Ctrl /` | The shortcut list |
+| Space | Play or pause |
+| `←` `→` | Previous / next track |
+| `Esc` | Close a menu or sheet |
+
+On macOS the media keys drive playback through the menu (`MediaPlayPause`, `MediaNextTrack`,
+`MediaPreviousTrack`); Windows and Linux get the same items in the Playback menu. `Cmd+,` is the
+platform convention for Settings and sits in the app menu on macOS, in File elsewhere.
+
 ## Pairing a device
 
 Settings → **Pair a device** asks the server for a code: a 24-character secret plus an 8-character
