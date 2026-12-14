@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.93 — 2026-12-14
+
+- **Copy link copies the link, not the button's label.** The fallback textarea was appended to
+  `document.body`, but a modal `<dialog>` keeps focus inside itself: the textarea could not be
+  focused, `select()` selected nothing, and `execCommand('copy')` copied whatever was selected
+  before, which was the text of the button that was just clicked ("Pair a device"). The
+  textarea now lives inside the open dialog, with an explicit selection range. Verified: the
+  copied selection is `http://…/pair?c=…`.
+
 ## 0.8.92 — 2026-12-14
 
 - **"Copy link" copies on plain http.** `navigator.clipboard` only exists in a secure context, and

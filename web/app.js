@@ -742,9 +742,14 @@ async function copyText(text) {
     ta.setAttribute('readonly', '');
     ta.setAttribute('aria-hidden', 'true');
     ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
-    document.body.appendChild(ta);
+    // A modal <dialog> keeps focus inside itself: a textarea in <body> cannot be focused, so
+    // select() did nothing and execCommand('copy') copied whatever was selected before, which
+    // was the text of the button that was clicked.
+    const host = document.querySelector('dialog[open]') || document.body;
+    host.appendChild(ta);
     ta.focus();
     ta.select();
+    ta.setSelectionRange(0, value.length);
     const ok = document.execCommand('copy');
     ta.remove();
     return ok;
