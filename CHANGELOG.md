@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.94 — 2026-12-14
+
+- **An optional remote password.** Settings → Remote & LAN → **Set password** stores an
+  `scrypt(salt, hash)` in settings; a browser outside signs in through the login page and gets
+  an `mf_auth` cookie holding `sha256(hash)`. It is an alternative to scanning a code: paired
+  devices keep working, the local network never asks, and changing or clearing it is only
+  accepted from this machine or the LAN.
+- **The pairing code can be local or remote.** When the tunnel is up the dialog shows
+  **Local network | Remote access** and opens on the local one, so the QR no longer silently
+  uses the tunnel. `POST /api/pair/code?via=local|remote` picks the origin, and the panel now
+  shows this machine's LAN address with Copy and QR buttons.
+- Verified: password set (6+ characters), wrong password 401, right one 302 with a session
+  cookie, clearing works; dialog chips switch the copied link between
+  `http://192.168.1.124:8710` and the tunnel hostname. `bin/props.mjs` covers the password and
+  both QR origins.
+
 ## 0.8.93 — 2026-12-14
 
 - **Copy link copies the link, not the button's label.** The fallback textarea was appended to

@@ -2735,6 +2735,16 @@ function isPrivateAddress(addr) {
   return false;
 }
 
+function lanAddress() {
+  try {
+    for (const [name, list] of Object.entries(os.networkInterfaces())) {
+      if (/^(lo|docker|br-|veth|virbr|tun|tap)/i.test(name)) continue;
+      for (const i of list || []) if (i.family === 'IPv4' && !i.internal && isPrivateAddress(i.address)) return i.address;
+    }
+  } catch {}
+  return '';
+}
+
 function isSecure(req) {
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   return Boolean(req.socket.encrypted) || proto === 'https';
@@ -2764,6 +2774,25 @@ function deviceFromReq(req, { touch = true } = {}) {
 // the pairing secret: one live code at a time, five minutes, single use
 let pairCode = null;
 let remote = tunnel.info();   // an address the phone can reach from anywhere
+
+/* A remote password is an alternative to scanning: a browser that knows it signs in with the
+ * same cookie a paired device gets. Stored as scrypt(salt, hash); the cookie carries
+ * sha256(stored), so nothing reversible leaves the server. */
+function hashPassword(pw) {
+  const salt = randomBytes(16);
+  return `scrypt:${salt.toString('hex')}:${scryptSync(String(pw), salt, 32).toString('hex')}`;
+}
+function checkPassword(pw, stored) {
+  try {
+    const [, salt, want] = String(stored || '').split(':');
+    if (!salt || !want) return false;
+    const got = scryptSync(String(pw), Buffer.from(salt, 'hex'), 32);
+    return timingSafeEqual(got, Buffer.from(want, 'hex'));
+  } catch { return false; }
+}
+const sessionFor = (stored) => createHash('sha256').update(String(stored)).digest('hex');
+function readSettings() { try { return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')); } catch { return {}; } }
+let remotePassword = String(readSettings().remote_password || '');   // an address the phone can reach from anywhere
 const claimBuckets = new Map();
 function claimAllowed(req) {
   const ip = String(req.socket.remoteAddress || 'unknown');
@@ -2808,7 +2837,7 @@ const server = http.createServer(async (req, res) => {
     : fn);
 
   // --- optional shared-secret auth (inert unless MUSICFY_TOKEN is set) ---
-  if (AUTH_TOKEN || remote.enabled) {
+  if (AUTH_TOKEN || remote.enabled || remotePassword) {
     const cookie = (req.headers.cookie || '').match(/(?:^|;\s*)mf_auth=([^;]+)/);
     let cookieToken = '';
     try { cookieToken = cookie ? decodeURIComponent(cookie[1]) : ''; } catch { cookieToken = cookie ? cookie[1] : ''; }
@@ -2822,9 +2851,11 @@ const server = http.createServer(async (req, res) => {
      * Mac app talking to the Pi over the LAN is the house, and enabling a tunnel used to lock
      * it out with "this device is not paired". */
     const lan = !req.headers['x-forwarded-for'] && isPrivateAddress(req.socket.remoteAddress);
+    const pwSession = remotePassword ? sessionFor(remotePassword) : '';
+    const sessionOk = Boolean(pwSession && cookieToken && tokenEqual(cookieToken, pwSession));
     const authed = (AUTH_TOKEN
-      ? ((cookieToken && tokenEqual(cookieToken, AUTH_TOKEN)) || tokenEqual(bearer, AUTH_TOKEN) || tokenEqual(qtoken, AUTH_TOKEN))
-      : (localRequest(req) || lan))
+      ? ((cookieToken && tokenEqual(cookieToken, AUTH_TOKEN)) || tokenEqual(bearer, AUTH_TOKEN) || tokenEqual(qtoken, AUTH_TOKEN) || sessionOk)
+      : (localRequest(req) || lan || sessionOk))
       || Boolean(deviceFromReq(req));
     // a phone that just scanned a code has no credential yet: these two paths are the way in
     // health is how any client decides the server is up; it carries no data
@@ -2844,9 +2875,13 @@ const server = http.createServer(async (req, res) => {
         if (loginBlocked(req)) return sendLogin(res, 'too-many', next, 429, loginLang(req, u));
         const form = new URLSearchParams(await readFormBody(req));
         const want = safeNext(form.get('next') || '/');
-        if (tokenEqual(form.get('password') || '', AUTH_TOKEN)) {
+        const given = String(form.get('password') || '');
+        const viaToken = AUTH_TOKEN && tokenEqual(given, AUTH_TOKEN);
+        const viaPassword = !viaToken && remotePassword && checkPassword(given, remotePassword);
+        if (viaToken || viaPassword) {
           loginClear(req);
-          res.writeHead(302, { 'set-cookie': authCookie(AUTH_TOKEN, isSecure(req)), location: want, 'cache-control': 'no-store' });
+          const value = viaToken ? AUTH_TOKEN : sessionFor(remotePassword);
+          res.writeHead(302, { 'set-cookie': authCookie(value, isSecure(req)), location: want, 'cache-control': 'no-store' });
           return res.end();
         }
         loginFailed(req);
@@ -2866,7 +2901,7 @@ const server = http.createServer(async (req, res) => {
       }
       // a token install has a password page; an install paired by QR does not, and sending a
       // phone there showed a password field that can never work
-      if (AUTH_TOKEN && req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {
+      if ((AUTH_TOKEN || remotePassword) && req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {
         const back = safeNext(u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : ''));
         res.writeHead(302, { location: `/login?next=${encodeURIComponent(back)}`, 'cache-control': 'no-store' });
         return res.end();
@@ -5584,7 +5619,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---------- access from anywhere ----------
-    if (u.pathname === '/api/remote' && req.method === 'GET') return json(res, 200, remote);
+    if (u.pathname === '/api/remote' && req.method === 'GET') return json(res, 200, { ...remote, password: Boolean(remotePassword) });
     if (u.pathname === '/api/remote/enable' && req.method === 'POST') {
       if (remote.enabled) return json(res, 200, remote);
       try {
@@ -5597,6 +5632,21 @@ const server = http.createServer(async (req, res) => {
         log('tunnel', `failed: ${e.message}`);
         return json(res, 502, { ...remote, error: e.message });
       }
+    }
+    if (u.pathname === '/api/remote/password' && req.method === 'POST') {
+      const localish = localRequest(req) || (!req.headers['x-forwarded-for'] && isPrivateAddress(req.socket.remoteAddress));
+      if (!localish) return json(res, 403, { error: 'set the password from this machine or the local network' });
+      let b = {};
+      try { b = JSON.parse(await readBody(req) || '{}'); } catch {}
+      const pw = String(b.password || '');
+      if (pw && pw.length < 6) return json(res, 400, { error: 'the password needs at least 6 characters' });
+      const set = readSettings();
+      if (pw) set.remote_password = hashPassword(pw); else delete set.remote_password;
+      try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(set, null, 2)); }
+      catch (e) { return serverError(res, e, 'password'); }
+      remotePassword = String(set.remote_password || '');
+      log('remote', pw ? 'password set' : 'password cleared');
+      return json(res, 200, { password: Boolean(remotePassword) });
     }
     if (u.pathname === '/api/remote/disable' && req.method === 'POST') {
       tunnel.stop();
@@ -5616,9 +5666,14 @@ const server = http.createServer(async (req, res) => {
       // host this request happened to arrive on.
       let pub = '';
       try { pub = String(JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')).public_url || '').replace(/\/+$/, '').trim(); } catch {}
-      const origin = (remote.enabled && remote.url)
-        ? remote.url
-        : (/^https?:\/\//i.test(pub) ? pub : `${proto}://${host}`);
+      // the person chooses which door the code is for: the local network or the tunnel
+      const via = String(u.searchParams.get('via') || '');
+      const lanIp = lanAddress();
+      let origin;
+      if (via === 'local') origin = lanIp ? `http://${lanIp}:${PORT}` : `${proto}://${host}`;
+      else if (remote.enabled && remote.url) origin = remote.url;
+      else if (/^https?:\/\//i.test(pub)) origin = pub;
+      else origin = `${proto}://${host}`;
       return json(res, 200, {
         secret: pairCode.secret, code: pairCode.code, expiresAt: pairCode.expiresAt,
         url: `${origin}/pair?c=${encodeURIComponent(pairCode.secret)}`, origin,

@@ -207,9 +207,10 @@ tracks may require signing in to the source — see *YouTube requires a login* i
   previous/play/pause/next on the one that is playing, and choose what plays there.
 - **Pair a phone by scanning one code.** Settings shows a QR good for five minutes; the phone
   joins with a cookie and appears in a device list you can revoke from.
-- **Access from anywhere is a button.** Settings → Access from anywhere starts a Cloudflare
-  tunnel, shows the public address and puts it in the pairing QR. No account, no router setup;
-  the house stays open while only outside traffic needs a paired device.
+- **Access from anywhere is a button.** Settings → Remote & LAN starts a Cloudflare tunnel,
+  shows the public address, and pairs a phone either on the local network or through the tunnel.
+  No account, no router setup; the house stays open while only outside traffic needs a paired
+  device or the optional remote password.
 - **Offline** playback on a phone through a service worker, once served over HTTPS.
 - **English and Portuguese (Brazil)** interface, chosen in Settings or from the browser.
   Track, artist and album names are never translated.

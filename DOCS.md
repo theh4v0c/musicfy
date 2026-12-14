@@ -801,6 +801,12 @@ platform convention for Settings and sits in the app menu on macOS, in File else
 | no token, no tunnel | open | open | not reachable |
 | no token, tunnel on | open | open | **paired device only** |
 
+A **remote password** (Settings → Remote & LAN → Set password) is a third credential: a browser
+that knows it signs in through `/login` and gets an `mf_auth` cookie holding
+`sha256(scrypt-hash)`. It is an alternative to scanning a code, not a replacement for it; paired
+devices and the local network never see it. It is stored as `scrypt(salt, hash)` in
+`settings.json`, and it is only accepted from this machine or the local network when changing it.
+
 A private address means `10/8`, `172.16/12`, `192.168/16`, ULA (`fc00::/7`) and link-local
 (`fe80::/10`). Tunnel traffic arrives on loopback with `x-forwarded-for`, so it is never counted
 as local. That rule is why turning the tunnel on does not lock out the Mac app talking to the Pi
@@ -857,6 +863,10 @@ outside that host.
 
 Settings → **Pair a device** asks the server for a code: a 24-character secret plus an 8-character
 code for typing, valid for five minutes and usable once. The QR encodes `${origin}/pair?c=<secret>`.
+When the tunnel is up the dialog offers **Local network** or **Remote access**; it opens on the
+local one, so a code is never silently aimed at the public address. `POST /api/pair/code?via=local`
+builds it from a private IPv4 address of this machine, `via=remote` from the tunnel (then the
+configured public address, then the request host).
 The phone opens that page, which posts the secret to `/api/pair/claim` and is answered with an
 HttpOnly `mf_device` cookie; a cookie is required because `<audio src>` and file downloads cannot
 send a header.

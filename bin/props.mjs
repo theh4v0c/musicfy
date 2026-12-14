@@ -422,3 +422,40 @@ test('pairing: a public address is what the QR carries, and is validated', { ski
   const local = await fetch(`${core.base}/api/pair/code`, { method: 'POST' }).then((r) => r.json());
   assert.match(local.url, /^http:\/\/127\.0\.0\.1:/, 'empty falls back to the host of the request');
 });
+
+test('remote: a password signs a browser in, and the QR can be local or remote', { skip }, async () => {
+  const post = (path, body, headers = { 'content-type': 'application/json' }) => fetch(core.base + path, {
+    method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  const state = async () => (await get(core.base, '/api/remote')).body;
+
+  assert.equal((await state()).password, false);
+  assert.equal((await post('/api/remote/password', { password: 'short' })).status, 400, 'six characters minimum');
+  assert.equal((await post('/api/remote/password', { password: 'correct horse' })).status, 200);
+  assert.equal((await state()).password, true);
+
+  // the login form accepts it and sets a session cookie (no redirect following: the point is
+  // the 302 with Set-Cookie, and fetch would follow it to the shell)
+  const form = (body) => fetch(`${core.base}/login`, {
+    method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body,
+  });
+  const wrong = await form('password=nope&next=%2F');
+  assert.equal(wrong.status, 401);
+  const ok = await form('password=correct+horse&next=%2F');
+  assert.equal(ok.status, 302);
+  const cookie = ok.headers.get('set-cookie') || '';
+  assert.match(cookie, /mf_auth=/, 'a session cookie is issued');
+
+  // the pairing code can be aimed at the local network or at the tunnel/public address
+  const local = await post('/api/pair/code?via=local', {});
+  const lurl = (await local.json()).url;
+  assert.match(lurl, /^http:\/\/[^/]+:\d+\/pair\?c=/, `local code points at a LAN address (${lurl})`);
+
+  await post('/api/settings', { public_url: 'https://music.example.com' });
+  const pub = await post('/api/pair/code?via=remote', {});
+  assert.match((await pub.json()).url, /^https:\/\/music\.example\.com\/pair\?c=/);
+
+  await post('/api/remote/password', { password: '' });
+  assert.equal((await state()).password, false, 'clearing removes it');
+  await post('/api/settings', { public_url: '' });
+});

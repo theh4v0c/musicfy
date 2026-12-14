@@ -530,6 +530,22 @@
     'is playing': 'está tocando',
     'Choose': 'Escolher',
     'Tap to start playback': 'Toque para iniciar a reprodução',
+    'No password': 'Sem senha',
+    'Password set': 'Senha definida',
+    'Set password': 'Definir senha',
+    'Change password': 'Trocar senha',
+    'Optional. A browser outside signs in with it instead of scanning a code; paired devices keep working, and the local network never asks.':
+      'Opcional. Um navegador de fora entra com ela em vez de escanear um código; aparelhos pareados continuam funcionando e a rede local nunca pede.',
+    'Remote password (6 characters or more):': 'Senha remota (6 caracteres ou mais):',
+    'Use at least 6 characters': 'Use pelo menos 6 caracteres',
+    'Password saved': 'Senha salva',
+    'Password removed': 'Senha removida',
+    'Could not save the password': 'Não foi possível salvar a senha',
+    'Remove the remote password? Outside browsers will need a QR code again.':
+      'Remover a senha remota? Navegadores de fora vão precisar de um código QR de novo.',
+    'No local address found': 'Nenhum endereço local encontrado',
+    'Could not copy': 'Não foi possível copiar',
+    'QR': 'QR',
     'Remote & LAN': 'Remoto e rede local',
     'Reach this library from another device: on your network, or through a temporary public address.':
       'Acesse esta biblioteca de outro aparelho: na sua rede ou por um endereço público temporário.',

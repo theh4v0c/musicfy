@@ -3409,6 +3409,14 @@ async function renderSettings() {
             <span class="set-note" id="set-remote-msg"></span>
           </div>
           <p class="set-note set-mono" id="set-remote-url"></p>
+          <div class="set-row set-between">
+            <span class="set-note" id="set-pw-state">${tr('No password')}</span>
+            <span class="set-row-actions">
+              <button class="btn btn-ghost" id="set-pw-set" type="button">${tr('Set password')}</button>
+              <button class="btn btn-ghost" id="set-pw-clear" type="button" hidden>${tr('Remove')}</button>
+            </span>
+          </div>
+          <p class="set-note">${tr('Optional. A browser outside signs in with it instead of scanning a code; paired devices keep working, and the local network never asks.')}</p>
         </div>
         <div class="set-group">
           <h3>${tr('Pair a device')} <span class="set-state" id="set-pair-state">${tr('Local network')}</span></h3>
@@ -3416,6 +3424,13 @@ async function renderSettings() {
           <div class="set-row">
             <button class="btn btn-ghost" id="set-pair-open" type="button">${tr('Pair a device')}</button>
             <span class="set-note" id="set-pair-msg"></span>
+          </div>
+          <div class="set-row set-between">
+            <span class="set-note set-mono" id="set-lan-url">…</span>
+            <span class="set-row-actions">
+              <button class="btn btn-ghost" id="set-lan-qr" type="button">${tr('QR')}</button>
+              <button class="btn btn-ghost" id="set-lan-copy" type="button">${tr('Copy')}</button>
+            </span>
           </div>
           <details class="set-more">
             <summary>${tr('Public address (optional)')}</summary>
@@ -3779,6 +3794,13 @@ async function renderSettings() {
     }
     if (msg) { msg.dataset.tone = r && r.error ? 'bad' : ''; msg.textContent = (r && r.error) ? r.error : ''; }
     if (urlEl) urlEl.textContent = tunnelOn && r.url ? r.url : '';
+    const pwState = document.getElementById('set-pw-state');
+    const pwClear = document.getElementById('set-pw-clear');
+    const pwSet = document.getElementById('set-pw-set');
+    const hasPw = Boolean(r && r.password);
+    if (pwState) pwState.textContent = hasPw ? tr('Password set') : tr('No password');
+    if (pwClear) pwClear.hidden = !hasPw;
+    if (pwSet) pwSet.textContent = hasPw ? tr('Change password') : tr('Set password');
     return r;
   };
   const tunnelBtn = document.getElementById('set-remote-toggle');
@@ -3802,6 +3824,45 @@ async function renderSettings() {
       else if (msg) { msg.dataset.tone = 'bad'; msg.textContent = (r && r.error) || tr('Could not start the tunnel'); }
     };
   }
+
+  const pwSet = document.getElementById('set-pw-set');
+  const pwClear = document.getElementById('set-pw-clear');
+  const setPassword = async (value) => {
+    try {
+      const r = await api('/api/remote/password', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: value }) });
+      toast(value ? tr('Password saved') : tr('Password removed'), 4000);
+      await paintTunnel();
+      return r;
+    } catch (e) {
+      toast((e && e.message) || tr('Could not save the password'), 5000);
+      return null;
+    }
+  };
+  if (pwSet) pwSet.onclick = async () => {
+    const pw = await uiPrompt(tr('Remote password (6 characters or more):'));
+    if (pw === null) return;
+    if (String(pw).length < 6) { toast(tr('Use at least 6 characters'), 4000); return; }
+    await setPassword(String(pw));
+  };
+  if (pwClear) pwClear.onclick = async () => {
+    if (!(await uiConfirm(tr('Remove the remote password? Outside browsers will need a QR code again.')))) return;
+    await setPassword('');
+  };
+
+  // the address a phone on this network opens; the QR for it is the local one
+  let lanUrl = '';
+  api('/api/connect', { nocache: true }).then((c) => {
+    lanUrl = (c && (c.urls || [])[0]) || '';
+    const el = document.getElementById('set-lan-url');
+    if (el) el.textContent = lanUrl || tr('No local address found');
+  }).catch(() => {});
+  const lanQr = document.getElementById('set-lan-qr');
+  if (lanQr) lanQr.onclick = () => openPairDialog('local').then(paintDevices).catch(() => {});
+  const lanCopy = document.getElementById('set-lan-copy');
+  if (lanCopy) lanCopy.onclick = async () => {
+    if (!lanUrl) { toast(tr('No local address found'), 4000); return; }
+    toast((await copyText(lanUrl)) ? tr('Link copied') : tr('Could not copy'), 3000);
+  };
 
   const pairSave = document.getElementById('set-pair-save');
   if (pairSave) pairSave.onclick = async () => {
@@ -8150,12 +8211,13 @@ function ensureQr() {
   return qrReady;
 }
 
-function openPairDialog() {
+function openPairDialog(initialVia = 'local') {
   return new Promise((resolve) => {
     const dlg = document.createElement('dialog');
     dlg.className = 'pair-dlg';
     dlg.innerHTML = `<h3>${tr('Pair a device')}</h3>
       <p class="set-note">${tr('Open MUSICFY on the phone and scan this code. It works once and expires in five minutes.')}</p>
+      <div class="pair-via" id="pair-via" hidden></div>
       <div class="pair-qr" id="pair-qr"></div>
       <div class="pair-code"><b id="pair-code">...</b><span id="pair-exp"></span></div>
       <div class="pair-actions">
@@ -8167,9 +8229,21 @@ function openPairDialog() {
     dlg.showModal();
     let link = '';
     let timer = null;
+    let via = initialVia;
+    let remoteOn = false;
+    const paintVia = () => {
+      const host = dlg.querySelector('#pair-via');
+      if (!host) return;
+      if (!remoteOn) { host.hidden = true; return; }
+      host.hidden = false;
+      host.innerHTML = ['local', 'remote'].map((v) => `<button type="button" class="mode-tab${v === via ? ' on' : ''}" data-via="${v}">${v === 'local' ? tr('Local network') : tr('Remote access')}</button>`).join('');
+      host.querySelectorAll('[data-via]').forEach((b) => {
+        b.onclick = () => { if (b.dataset.via === via) return; via = b.dataset.via; paintVia(); load(); };
+      });
+    };
     const load = async () => {
       if (timer) { clearInterval(timer); timer = null; }
-      const r = await api('/api/pair/code', { method: 'POST', nocache: true }).catch(() => null);
+      const r = await api(`/api/pair/code?via=${encodeURIComponent(via)}`, { method: 'POST', nocache: true }).catch(() => null);
       if (!r || !r.secret) { toast(tr('Could not create a code'), 5000); return; }
       link = r.url || '';
       try {
@@ -8180,6 +8254,8 @@ function openPairDialog() {
         dlg.querySelector('#pair-qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
       } catch { dlg.querySelector('#pair-qr').textContent = link; }
       dlg.querySelector('#pair-code').textContent = r.code;
+      const where = dlg.querySelector('#pair-where');
+      if (where) where.textContent = link.replace(/\/pair\?.*$/, '');
       const tick = () => {
         const left = Math.max(0, Math.round((r.expiresAt - Date.now()) / 1000));
         dlg.querySelector('#pair-exp').textContent = left
@@ -8189,14 +8265,12 @@ function openPairDialog() {
       };
       tick();
       timer = setInterval(tick, 1000);
-      dlg.querySelector('#pair-refresh').onclick = load;
     };
     dlg.querySelector('#pair-refresh').onclick = load;
     dlg.querySelector('#pair-copy').onclick = async () => {
       if (!link) { toast(tr('The code is not ready yet'), 4000); return; }
       const ok = await copyText(link);
       if (ok) { toast(tr('Link copied'), 3000); return; }
-      // no clipboard at all: put the link in a field already selected, to copy by hand
       let manual = dlg.querySelector('#pair-manual');
       if (!manual) {
         manual = document.createElement('input');
@@ -8213,7 +8287,12 @@ function openPairDialog() {
     };
     dlg.querySelector('#pair-done').onclick = () => dlg.close();
     dlg.addEventListener('close', () => { if (timer) clearInterval(timer); dlg.remove(); resolve(); });
-    load();
+    api('/api/remote', { nocache: true }).then((r) => {
+      remoteOn = Boolean(r && r.enabled);
+      if (remoteOn && initialVia === 'remote') via = 'remote';
+      paintVia();
+      load();
+    }).catch(() => { paintVia(); load(); });
   });
 }
 
