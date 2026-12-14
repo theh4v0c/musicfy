@@ -772,6 +772,25 @@ attribute inside the user gesture, and the browser's own downloader carries the 
 into a blob and clicking it after an `await` loses the gesture on iOS (the download is silently
 refused) and buffers the whole set in the page.
 
+## Pairing a device
+
+Settings → **Pair a device** asks the server for a code: a 24-character secret plus an 8-character
+code for typing, valid for five minutes and usable once. The QR encodes `${origin}/pair?c=<secret>`.
+The phone opens that page, which posts the secret to `/api/pair/claim` and is answered with an
+HttpOnly `mf_device` cookie; a cookie is required because `<audio src>` and file downloads cannot
+send a header.
+
+- `POST /api/pair/code` (authenticated) issues a code; `GET /api/pair/code` reports the live one.
+- `POST /api/pair/claim` is the one open write. It is rate limited per address, refuses an
+  expired or used code (`410`), and stores only `sha256(token)` in `devices`.
+- `GET /api/devices` lists id, name, created, last seen, revoked; `DELETE /api/devices/:id` sets
+  `revoked=1`. Every request looks the token up, so revocation applies on the next request, not
+  at the next restart.
+
+A paired device counts as authenticated when `MUSICFY_TOKEN` is set; the claim path and `/pair`
+are the only requests that are exempt from that gate. The code lives in memory: a restart
+invalidates an unused code, never a paired device.
+
 ## Language
 
 `web/i18n.js` picks Portuguese when **any** of `navigator.languages` starts with `pt`, not only

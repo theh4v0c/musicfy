@@ -2102,3 +2102,22 @@ body.has-remote .toasts { bottom: calc(132px + var(--safe-bottom, 0px)); }
    transport buttons are the size the 44px rule refuses */
 body.kids #remote-bar,
 body.kids #gesture-pill { display: none !important; }
+
+/* pairing: one code, a countdown, and the devices that already joined */
+.pair-dlg { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-elev2); color: var(--fg);
+  padding: 18px; max-width: min(420px, calc(100vw - 24px)); }
+.pair-dlg::backdrop { background: rgba(0,0,0,.55); }
+.pair-dlg h3 { margin: 0 0 6px; font-size: 16px; }
+.pair-qr { display: grid; place-items: center; background: #fff; border-radius: var(--r-sm); padding: 10px; margin: 12px 0; }
+.pair-qr svg { width: 100%; height: auto; max-width: 260px; display: block; }
+.pair-code { display: flex; align-items: baseline; gap: 10px; justify-content: center; font-family: var(--mono); }
+.pair-code b { font-size: 18px; letter-spacing: .18em; }
+.pair-code span { color: var(--fg-mute); font-size: 11px; }
+.pair-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+.dev-list { margin-top: 10px; display: grid; gap: 6px; }
+.dev-row { display: flex; align-items: center; gap: 10px; padding: 7px 2px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.dev-row:first-child { border-top: 0; }
+.dev-name { font-weight: 600; }
+.dev-when, .dev-rev { color: var(--fg-mute); font-size: 11.5px; }
+.dev-row .btn { margin-left: auto; }
+.dev-row.is-revoked { opacity: .55; }

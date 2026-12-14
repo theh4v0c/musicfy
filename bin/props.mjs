@@ -373,3 +373,35 @@ test('an install without the analyser says so instead of pretending', { skip }, 
     assert.match(String(body.error || ''), /analysis is not installed/i);
   }
 });
+
+test('pairing: one code, one claim, revocable', { skip }, async () => {
+  const send = (path, body) => fetch(core.base + path, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}),
+  });
+  const issued = await send('/api/pair/code', {});
+  assert.equal(issued.status, 200);
+  const code = await issued.json();
+  assert.ok(code.secret && code.code, 'a secret for the QR and a short code for typing');
+
+  assert.equal((await send('/api/pair/claim', { secret: 'not-the-secret' })).status, 403, 'a wrong secret is refused');
+
+  const claimed = await send('/api/pair/claim', { secret: code.secret, name: 'Pixel' });
+  assert.equal(claimed.status, 200);
+  const body = await claimed.json();
+  assert.equal(body.device.name, 'Pixel');
+  const cookie = claimed.headers.get('set-cookie') || '';
+  assert.match(cookie, /mf_device=/, 'the device gets a cookie so audio and downloads authenticate');
+  assert.match(cookie, /HttpOnly/);
+
+  assert.equal((await send('/api/pair/claim', { secret: code.secret })).status, 410, 'a code works once');
+
+  const list = (await get(core.base, '/api/devices')).body;
+  const dev = list.find((d) => d.id === body.device.id);
+  assert.ok(dev, 'the device is listed');
+  assert.equal(dev.revoked, false);
+
+  const del = await fetch(`${core.base}/api/devices/${dev.id}`, { method: 'DELETE' });
+  assert.equal(del.status, 200);
+  const after = (await get(core.base, '/api/devices')).body.find((d) => d.id === dev.id);
+  assert.equal(after.revoked, true, 'revocation is recorded');
+});

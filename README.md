@@ -205,6 +205,8 @@ tracks may require signing in to the source — see *YouTube requires a login* i
 - **A queue you can drive from another device.** Clear what is waiting and keep playing; a
   list that ends continues with similar tracks. Any device that opens the app can press
   previous/play/pause/next on the one that is playing, and choose what plays there.
+- **Pair a phone by scanning one code.** Settings shows a QR good for five minutes; the phone
+  joins with a cookie and appears in a device list you can revoke from.
 - **Offline** playback on a phone through a service worker, once served over HTTPS.
 - **English and Portuguese (Brazil)** interface, chosen in Settings or from the browser.
   Track, artist and album names are never translated.

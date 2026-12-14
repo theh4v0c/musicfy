@@ -15,6 +15,7 @@ const ZS = require('../core/zipstream.js');
 const YW = require('../core/ytdlp.js');
 const AN = require('../core/analyze.js');
 const FO = require('../core/folder.js');
+const PA = require('../core/pair.js');
 const { execFileSync } = require('node:child_process');
 const A = require('../core/agent.js');
 const G = require('../core/genre.js');
@@ -824,4 +825,23 @@ test('scan: store-locked files are counted, not treated as music', async () => {
   assert.equal(found.audio.length, 1);
   assert.equal(found.protected, 3);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/* A pairing code is a five minute, single use secret; the device token is stored as a hash. */
+test('pairing: the code expires, works once, and is never stored raw', async () => {
+  const now = 1_800_000_000_000;
+  const c = PA.issue(now);
+  assert.equal(c.secret.length, 24);
+  assert.equal(c.code, c.secret.slice(0, 8).toUpperCase());
+  assert.equal(PA.valid(c, now), true);
+  assert.equal(PA.valid(c, now + PA.TTL - 1), true);
+  assert.equal(PA.valid(c, now + PA.TTL + 1), false, 'five minutes');
+  assert.equal(PA.valid({ ...c, used: true }, now), false, 'single use');
+  assert.equal(PA.valid(null, now), false);
+  assert.match(PA.hash('abc'), /^[a-f0-9]{64}$/);
+  assert.equal(PA.hash('abc'), PA.hash('abc'));
+  assert.notEqual(PA.hash('abc'), PA.hash('abd'));
+  assert.equal(PA.deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'), 'iPhone');
+  assert.equal(PA.deviceName('Mozilla/5.0 (Linux; Android 14; Pixel 8)'), 'Android');
+  assert.equal(PA.deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Windows');
 });

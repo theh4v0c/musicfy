@@ -1372,6 +1372,15 @@ document.addEventListener('pointerdown', (e) => {
 }, { passive: true });
 
 /* ============ views ============ */
+// the claim redirects to /?paired=1|0; say what happened once
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('paired')) return;
+  const ok = q.get('paired') === '1';
+  history.replaceState(null, '', '/');
+  setTimeout(() => toast(ok ? tr('This device is paired') : tr('That code did not work. Ask for a new one.'), 6000), 800);
+})();
+
 const greetPart = () => { const h = new Date().getHours(); return h < 5 ? 'night' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'; };
 /* One variant per calendar day. Consecutive days differ, the same day never flickers, and no
  * state is stored: the day number is the seed. */
@@ -3341,6 +3350,15 @@ async function renderSettings() {
         <div class="set-facts" id="set-device-urls"></div>
         <p class="set-note addr-msg" id="set-device-msg" role="status" aria-live="polite"></p>
       </section>
+      <section class="set-card set-wide" id="set-pair">
+        <h2>${tr('Pair a device')}</h2>
+        <p class="set-note">${tr('Open MUSICFY on a phone or tablet and scan one code. Nothing to type, and each device can be revoked here.')}</p>
+        <div class="set-row">
+          <button class="btn btn-ghost" id="set-pair-open" type="button">${tr('Pair a device')}</button>
+          <span class="set-note" id="set-pair-msg"></span>
+        </div>
+        <div id="set-devices" class="dev-list"></div>
+      </section>
       ${window.musicfyDesktop && window.musicfyDesktop.connect ? `<section class="set-card set-wide" data-tone="acc" id="set-app">
         <h2>This app</h2>
         <p class="set-note">Point this Mac at another MUSICFY instead of its own library. The window becomes that server's app: its playlists, plays and likes, with audio streamed from it. The local library stays where it is.</p>
@@ -3638,6 +3656,37 @@ async function renderSettings() {
       host.querySelectorAll('[data-url]').forEach((b) => { b.onclick = () => copyAddr(b.dataset.url); });
     }).catch(() => devCard.remove());
   }
+  const paintDevices = async () => {
+    const host = document.getElementById('set-devices');
+    if (!host) return;
+    const rows = await api('/api/devices', { nocache: true }).catch(() => []);
+    if (!Array.isArray(rows) || !rows.length) { host.innerHTML = `<p class="set-note">${tr('No paired devices yet.')}</p>`; return; }
+    const when = (ts) => {
+      if (!ts) return tr('never seen');
+      const min = Math.round((Date.now() / 1000 - Number(ts)) / 60);
+      if (min < 2) return tr('just now');
+      if (min < 90) return `${min} ${tr('minutes ago')}`;
+      return new Date(Number(ts) * 1000).toLocaleDateString(LOC());
+    };
+    host.innerHTML = rows.map((d) => `<div class="dev-row${d.revoked ? ' is-revoked' : ''}">
+        <span class="dev-name">${esc(d.name || tr('Device'))}</span>
+        <span class="dev-when">${esc(when(d.last_seen))}</span>
+        ${d.revoked ? `<span class="dev-rev">${tr('revoked')}</span>` : `<button class="btn btn-ghost" type="button" data-revoke="${esc(d.id)}">${tr('Revoke')}</button>`}
+      </div>`).join('');
+    host.querySelectorAll('[data-revoke]').forEach((b) => {
+      b.onclick = async () => {
+        if (!(await uiConfirm(tr('Revoke this device? It loses access immediately.')))) return;
+        await api(`/api/devices/${encodeURIComponent(b.dataset.revoke)}`, { method: 'DELETE' }).catch(() => null);
+        toast(tr('Device revoked'), 4000);
+        paintDevices();
+      };
+    });
+  };
+  paintDevices();
+
+  const pairOpen = document.getElementById('set-pair-open');
+  if (pairOpen) pairOpen.onclick = () => openPairDialog().then(paintDevices).catch(() => toast(tr('Could not create a code'), 5000));
+
   const appConnect = document.getElementById('set-app-connect');
   if (appConnect && window.musicfyDesktop && window.musicfyDesktop.connect) {
     appConnect.onclick = async () => {
@@ -7892,6 +7941,89 @@ async function uploadPlaylistCover(pid) {
     else toast('Cover upload failed');
   });
 }
+
+/* ============ pairing ============ */
+/* A phone joins by scanning one code. The QR carries the URL and the secret; the secret is
+ * single use and expires in five minutes. The response sets an HttpOnly cookie, which is what
+ * lets <audio src> and file downloads authenticate without a header. */
+let qrReady = null;
+function ensureQr() {
+  if (window.qrcode) return Promise.resolve();
+  if (qrReady) return qrReady;
+  qrReady = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = `/qrcode.js?v=${encodeURIComponent((window.MF_VERSION || '0'))}`;
+    s.onload = () => resolve();
+    s.onerror = () => { qrReady = null; reject(new Error('qr')); };
+    document.head.appendChild(s);
+  });
+  return qrReady;
+}
+
+function openPairDialog() {
+  return new Promise((resolve) => {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'pair-dlg';
+    dlg.innerHTML = `<h3>${tr('Pair a device')}</h3>
+      <p class="set-note">${tr('Open MUSICFY on the phone and scan this code. It works once and expires in five minutes.')}</p>
+      <div class="pair-qr" id="pair-qr"></div>
+      <div class="pair-code"><b id="pair-code">...</b><span id="pair-exp"></span></div>
+      <div class="pair-actions">
+        <button type="button" class="btn btn-ghost" id="pair-refresh">${tr('New code')}</button>
+        <button type="button" class="btn btn-ghost" id="pair-copy">${tr('Copy link')}</button>
+        <button type="button" class="btn" id="pair-done">${tr('Done')}</button>
+      </div>`;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    let link = '';
+    let timer = null;
+    const load = async () => {
+      if (timer) { clearInterval(timer); timer = null; }
+      const r = await api('/api/pair/code', { method: 'POST', nocache: true }).catch(() => null);
+      if (!r || !r.secret) { toast(tr('Could not create a code'), 5000); return; }
+      link = r.url || '';
+      try {
+        await ensureQr();
+        const qr = window.qrcode(0, 'M');
+        qr.addData(link);
+        qr.make();
+        dlg.querySelector('#pair-qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      } catch { dlg.querySelector('#pair-qr').textContent = link; }
+      dlg.querySelector('#pair-code').textContent = r.code;
+      const tick = () => {
+        const left = Math.max(0, Math.round((r.expiresAt - Date.now()) / 1000));
+        dlg.querySelector('#pair-exp').textContent = left
+          ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} ${tr('left')}`
+          : tr('expired');
+        if (!left && timer) { clearInterval(timer); timer = null; }
+      };
+      tick();
+      timer = setInterval(tick, 1000);
+      dlg.querySelector('#pair-refresh').onclick = load;
+    };
+    dlg.querySelector('#pair-refresh').onclick = load;
+    dlg.querySelector('#pair-copy').onclick = () => {
+      try { navigator.clipboard.writeText(link); toast(tr('Link copied'), 3000); }
+      catch { toast(link, 8000); }
+    };
+    dlg.querySelector('#pair-done').onclick = () => dlg.close();
+    dlg.addEventListener('close', () => { if (timer) clearInterval(timer); dlg.remove(); resolve(); });
+    load();
+  });
+}
+
+/* /pair?c=… is the page the QR opens. Claim, then reload with the cookie already set, so every
+ * later request (including audio and downloads) is authenticated from the first paint. */
+(async () => {
+  if (location.pathname !== '/pair') return;
+  const c = new URLSearchParams(location.search).get('c') || '';
+  if (!c) { location.replace('/'); return; }
+  const r = await fetch('/api/pair/claim', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ secret: c, name: '' }),
+  }).then((x) => x.json()).catch(() => null);
+  location.replace(r && r.ok ? '/?paired=1' : '/?paired=0');
+})();
 
 /* ============ command palette ============ */
 let paletteItems = [];

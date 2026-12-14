@@ -1316,6 +1316,7 @@ if (process.platform === 'win32') {
 }
 
 const { zipStream } = require('./zipstream');
+const pair = require('./pair');
 
 // 3. ladder results are expensive and rarely change inside a few minutes
 const LADDER_TTL = Number(process.env.MUSICFY_LADDER_TTL || 5 * 60 * 1000);
@@ -1668,6 +1669,10 @@ async function warmCovers() {
 
 // ---------- listens ----------
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
+// a paired phone: the token is stored as a hash, the row is what can be revoked
+db.exec(`CREATE TABLE IF NOT EXISTS devices (
+  id TEXT PRIMARY KEY, name TEXT, token_hash TEXT UNIQUE, created_at INTEGER,
+  last_seen INTEGER, revoked INTEGER DEFAULT 0)`);
 function setting(key, fallback) {
   const r = db.prepare('SELECT value FROM settings WHERE key=?').get(key);
   return r ? r.value : fallback;
@@ -2717,6 +2722,40 @@ function isSecure(req) {
   return Boolean(req.socket.encrypted) || proto === 'https';
 }
 
+/* A paired device sends its token as a cookie (so <audio src> and downloads authenticate too)
+ * and may also send it as a bearer. The lookup is per request, which is what makes revocation
+ * take effect immediately rather than at the next restart. */
+function deviceFromReq(req, { touch = true } = {}) {
+  try {
+    const cookies = String(req.headers.cookie || '');
+    const m = cookies.match(/(?:^|;\s*)mf_device=([^;]+)/);
+    let token = '';
+    try { token = m ? decodeURIComponent(m[1]) : ''; } catch { token = m ? m[1] : ''; }
+    if (!token) token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!token || token.length < 20) return null;
+    const row = db.prepare('SELECT id, name, revoked FROM devices WHERE token_hash=?').get(pair.hash(token));
+    if (!row || Number(row.revoked)) return null;
+    if (touch) {
+      const now2 = Math.floor(Date.now() / 1000);
+      db.prepare('UPDATE devices SET last_seen=? WHERE id=? AND (last_seen IS NULL OR last_seen < ?)').run(now2, row.id, now2 - 60);
+    }
+    return row;
+  } catch { return null; }
+}
+
+// the pairing secret: one live code at a time, five minutes, single use
+let pairCode = null;
+const claimBuckets = new Map();
+function claimAllowed(req) {
+  const ip = String(req.socket.remoteAddress || 'unknown');
+  const now2 = Date.now();
+  const list = (claimBuckets.get(ip) || []).filter((t) => now2 - t < 60_000);
+  if (list.length >= 10) { claimBuckets.set(ip, list); return false; }
+  list.push(now2);
+  claimBuckets.set(ip, list);
+  return true;
+}
+
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   // the shell can serve a stale bundle after a server update (stale-while-revalidate); the
@@ -2757,7 +2796,10 @@ const server = http.createServer(async (req, res) => {
     const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const qtoken = u.searchParams.get('token') || '';
     const next = safeNext(u.searchParams.get('next') || (req.method === 'GET' ? u.pathname : '/'));
-    const authed = (cookieToken && tokenEqual(cookieToken, AUTH_TOKEN)) || tokenEqual(bearer, AUTH_TOKEN) || tokenEqual(qtoken, AUTH_TOKEN);
+    const authed = (cookieToken && tokenEqual(cookieToken, AUTH_TOKEN)) || tokenEqual(bearer, AUTH_TOKEN) || tokenEqual(qtoken, AUTH_TOKEN)
+      || Boolean(deviceFromReq(req));
+    // a phone that just scanned a code has no credential yet: these two paths are the way in
+    const openPath = u.pathname === '/api/pair/claim' || u.pathname === '/pair';
 
     if (u.pathname === '/login') {
       if (req.method === 'GET') {
@@ -2784,7 +2826,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(405, { allow: 'GET, POST' }); return res.end();
     }
 
-    if (!authed) {
+    if (!authed && !openPath) {
       if (u.pathname.startsWith('/api/')) return json(res, 401, { error: 'unauthorized' });
       if (req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {
         const back = safeNext(u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : ''));
@@ -2836,7 +2878,7 @@ const server = http.createServer(async (req, res) => {
     // static player (never cached: single-user dev flow, bust by content)
     // the shell's asset URLs carry the running version, so a new release is a new cache
     // key: a service worker cannot keep serving the previous bundle after an update
-    if (u.pathname === '/' || u.pathname === '/index.html') {
+    if (u.pathname === '/' || u.pathname === '/index.html' || u.pathname === '/pair') {
       // one writeHead: setting a header after writeHead threw inside the route and the
       // error path could not answer, so the home page hung while every API answered
       const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8')
@@ -2854,6 +2896,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === '/i18n.js') {
       const body = fs.readFileSync(path.join(WEB, 'i18n.js'));
+      return sendStatic(req, res, body, 'text/javascript; charset=utf-8');
+    }
+    if (u.pathname === '/qrcode.js') {
+      const body = fs.readFileSync(path.join(WEB, 'qrcode.js'));
       return sendStatic(req, res, body, 'text/javascript; charset=utf-8');
     }
     if (u.pathname === '/sw.js') {
@@ -5489,6 +5535,51 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/remote/commands') {
       const since = Number(u.searchParams.get('since') || 0) || 0;
       return json(res, 200, { seq: remoteControl.seq, commands: remoteControl.cmds.filter((c) => c.seq > since) });
+    }
+
+    // ---------- pairing ----------
+    // ask for a code (the owner, from a screen that is already open)
+    if (u.pathname === '/api/pair/code' && req.method === 'POST') {
+      pairCode = pair.issue();
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || `127.0.0.1:${PORT}`).split(',')[0].trim();
+      const proto = isSecure(req) ? 'https' : 'http';
+      return json(res, 200, {
+        secret: pairCode.secret, code: pairCode.code, expiresAt: pairCode.expiresAt,
+        url: `${proto}://${host}/pair?c=${encodeURIComponent(pairCode.secret)}`,
+      });
+    }
+    if (u.pathname === '/api/pair/code' && req.method === 'GET') {
+      if (!pair.valid(pairCode)) return json(res, 200, { active: false });
+      return json(res, 200, { active: true, code: pairCode.code, expiresAt: pairCode.expiresAt, url: null });
+    }
+    // a device claims the code; no credential yet, so this is the one write that is open
+    if (u.pathname === '/api/pair/claim' && req.method === 'POST') {
+      if (!claimAllowed(req)) return json(res, 429, { error: 'too many tries, wait a minute' });
+      let b = {};
+      try { b = JSON.parse(await readBody(req) || '{}'); } catch {}
+      if (!pair.valid(pairCode)) return json(res, 410, { error: 'that code expired, ask for a new one' });
+      const secret = String(b.secret || '').trim();
+      const code = String(b.code || '').trim().toUpperCase();
+      const ok = (secret && secret === pairCode.secret) || (code && code === pairCode.code);
+      if (!ok) return json(res, 403, { error: 'wrong code' });
+      pairCode.used = true;
+      const token = randomBytes(32).toString('base64url');
+      const id = `dev_${randomBytes(6).toString('hex')}`;
+      const name = String(b.name || '').trim().slice(0, 40) || pair.deviceName(req.headers['user-agent']);
+      const ts = Math.floor(Date.now() / 1000);
+      db.prepare('INSERT INTO devices (id, name, token_hash, created_at, last_seen, revoked) VALUES (?,?,?,?,?,0)')
+        .run(id, name, pair.hash(token), ts, ts);
+      res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': pair.cookie(token, isSecure(req)), 'cache-control': 'no-store' });
+      return res.end(JSON.stringify({ ok: true, device: { id, name } }));
+    }
+    if (u.pathname === '/api/devices' && req.method === 'GET') {
+      const rows = db.prepare('SELECT id, name, created_at, last_seen, revoked FROM devices ORDER BY created_at DESC LIMIT 100').all();
+      return json(res, 200, rows.map((r) => ({ ...r, revoked: Boolean(r.revoked), current: false })));
+    }
+    const mDev = u.pathname.match(/^\/api\/devices\/(dev_[a-f0-9]+)$/);
+    if (mDev && req.method === 'DELETE') {
+      const r = db.prepare('UPDATE devices SET revoked=1 WHERE id=?').run(mDev[1]);
+      return json(res, r.changes ? 200 : 404, { ok: Boolean(r.changes) });
     }
 
     if (u.pathname === '/api/stats') {

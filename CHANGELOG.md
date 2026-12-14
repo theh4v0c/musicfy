@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.85 — 2026-12-14
+
+- **Pairing a phone by QR.** Settings → **Pair a device** issues a five-minute, single-use code
+  and draws it as a QR. Opening it on a phone claims the code and sets an HttpOnly `mf_device`
+  cookie, which is what lets `<audio src>`, covers and downloads authenticate without headers.
+  Paired devices are listed in Settings with last-seen and a **Revoke** button that takes effect
+  on the next request.
+  - Server: `POST /api/pair/code`, `POST /api/pair/claim` (rate limited, `403` wrong code,
+    `410` expired or used), `GET /api/devices`, `DELETE /api/devices/:id`. Only `sha256(token)`
+    is stored; the code lives in memory, so a restart invalidates an unused code and never a
+    paired device.
+  - With `MUSICFY_TOKEN` set, a paired device counts as authenticated; the claim path and `/pair`
+    are the only exempt requests. Verified on the store after deploy.
+  - The QR is drawn client-side from a vendored MIT encoder (`web/qrcode.js`), served only when
+    the dialog opens.
+  - Verified end to end on the Pi: dialog renders QR + code + countdown, a phone opens the link,
+    lands home with "This device is paired", the HttpOnly cookie is set, and the device appears
+    in the list. `bin/props.mjs` covers issue → wrong secret → claim → single use → revoke;
+    `bin/unit.mjs` covers expiry, hashing and device names.
+
 ## 0.8.84 — 2026-12-14
 
 - **A real Windows installer.** `desktop/win/install.nsi` wraps the staged Electron tree in a
