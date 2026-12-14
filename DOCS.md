@@ -793,6 +793,22 @@ On macOS the media keys drive playback through the menu (`MediaPlayPause`, `Medi
 `MediaPreviousTrack`); Windows and Linux get the same items in the Playback menu. `Cmd+,` is the
 platform convention for Settings and sits in the app menu on macOS, in File elsewhere.
 
+## Access from anywhere (the button)
+
+Settings → **Access from anywhere** does the tunnel itself: it downloads Cloudflare's client
+(pinned to one release, verified against a baked-in sha256), runs it as a child with a private
+config, and reads the public `https://….trycloudflare.com` address from its output. The pairing
+QR uses that address while it is up. Nothing to install, no account, no router.
+
+- The address is new every time it starts and the tunnel dies with the server: it is a quick
+  tunnel, with no uptime guarantee. For a stable address use a named tunnel on your own domain
+  and put the hostname in **Public address** instead.
+- While the tunnel is on, `/api/*` accepts loopback without a credential (this machine) and
+  nothing else without a paired device. The shell (`app.js`, `app.css`, icons) stays public so a
+  phone can load it and claim a code; a phone that has not paired gets one screen telling it how.
+- A local DNS filter that blocks `*.trycloudflare.com` makes the address unresolvable on that
+  network. The tunnel is fine; the resolver is not.
+
 ## Pairing from outside the house
 
 The QR carries whatever origin the request arrived on, unless **Settings → Pair a device →

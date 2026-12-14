@@ -149,6 +149,7 @@ function stop() {
   state.enabled = false;
   state.url = '';
   state.error = null;
+  state.since = 0;
   const p = state.proc;
   state.proc = null;
   if (p) { try { p.kill('SIGTERM'); } catch {} }

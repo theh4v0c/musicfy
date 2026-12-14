@@ -530,6 +530,9 @@
     'is playing': 'está tocando',
     'Choose': 'Escolher',
     'Tap to start playback': 'Toque para iniciar a reprodução',
+    'This device is not paired': 'Este aparelho não está pareado',
+    'On the computer that serves the library, open Settings, choose Pair a device, and scan the code with this phone.':
+      'No computador que serve a biblioteca, abra Ajustes, escolha Parear um aparelho e escaneie o código com este celular.',
     'Access from anywhere': 'Acesso de qualquer lugar',
     'Runs a Cloudflare tunnel from this machine so a phone on any network can pair. No account, no router setup. The address is new each time it starts, and every device that reaches it must be paired.':
       'Abre um túnel Cloudflare a partir desta máquina para um celular em qualquer rede parear. Sem conta, sem configurar roteador. O endereço muda a cada vez que liga, e todo aparelho que chegar por ele precisa estar pareado.',

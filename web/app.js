@@ -8011,6 +8011,21 @@ async function uploadPlaylistCover(pid) {
   });
 }
 
+/* ============ not paired ============ */
+/* The shell is public so a phone can load it and claim a code. A visitor who is not paired
+ * gets the data endpoints refused; without this screen the app would look empty and broken. */
+function showUnpairedScreen() {
+  if (document.querySelector('.unpaired-screen')) return;
+  const d = document.createElement('div');
+  d.className = 'unpaired-screen';
+  d.innerHTML = `<div class="unpaired-card">
+      <h1>${tr('This device is not paired')}</h1>
+      <p>${tr('On the computer that serves the library, open Settings, choose Pair a device, and scan the code with this phone.')}</p>
+    </div>`;
+  document.body.appendChild(d);
+}
+fetch('/api/settings', { cache: 'no-store' }).then((r) => { if (r.status === 401) showUnpairedScreen(); }).catch(() => {});
+
 /* ============ shortcuts ============ */
 /* One list, shown from Help (desktop) or with ? and Cmd/Ctrl+/. The menu carries the same
  * actions; the web can only offer the combinations a browser does not claim for itself. */

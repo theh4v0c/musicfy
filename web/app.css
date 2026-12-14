@@ -2129,3 +2129,10 @@ body.kids #gesture-pill { display: none !important; }
 .kbd-row:first-child { border-top: 0; }
 .kbd-row kbd { font-family: var(--mono); font-size: 11.5px; color: var(--fg); background: var(--bg-elev); border: 1px solid var(--line);
   border-radius: var(--r-xs); padding: 2px 6px; white-space: nowrap; }
+
+/* the shell loads everywhere; the data does not. Say which one is missing. */
+.unpaired-screen { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center;
+  background: var(--bg); padding: 24px; }
+.unpaired-card { max-width: 380px; text-align: center; }
+.unpaired-card h1 { font-size: 20px; margin: 0 0 10px; }
+.unpaired-card p { color: var(--fg-soft); line-height: 1.5; margin: 0; }

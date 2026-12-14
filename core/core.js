@@ -2808,7 +2808,8 @@ const server = http.createServer(async (req, res) => {
       : localRequest(req))
       || Boolean(deviceFromReq(req));
     // a phone that just scanned a code has no credential yet: these two paths are the way in
-    const openPath = u.pathname === '/api/pair/claim' || u.pathname === '/pair';
+    // health is how any client decides the server is up; it carries no data
+    const openPath = u.pathname === '/api/pair/claim' || u.pathname === '/pair' || u.pathname === '/health';
 
     if (u.pathname === '/login') {
       if (req.method === 'GET') {
@@ -2836,20 +2837,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (!authed && !openPath) {
+      // The shell is public and the data is not: without this, a phone that scanned a code
+      // could not even load app.js to claim it. Only /api/ needs a credential.
       if (u.pathname.startsWith('/api/')) return json(res, 401, { error: 'unauthorized' });
-      if (!AUTH_TOKEN && req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {
-        // no password exists on this install: the way in is the pairing code, and the page
-        // has to say that in the language a phone will read
-        res.writeHead(401, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-        return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>MUSICFY</title><body style="font:16px system-ui;background:#0b0b0d;color:#eee;padding:40px 20px"><h1 style="font-size:20px">This device is not paired</h1><p>Open MUSICFY on the computer that serves the library, go to <b>Settings → Pair a device</b>, and scan the code.</p></body>`);
-      }
-      if (req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {
+      // a token install has a password page; an install paired by QR does not, and sending a
+      // phone there showed a password field that can never work
+      if (AUTH_TOKEN && req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {
         const back = safeNext(u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : ''));
         res.writeHead(302, { location: `/login?next=${encodeURIComponent(back)}`, 'cache-control': 'no-store' });
         return res.end();
       }
-      res.writeHead(401, { 'content-type': 'text/plain; charset=utf-8' });
-      return res.end('unauthorized');
+      // anything else that is not /api/ is the shell: app.js, app.css, i18n.js, qrcode.js.
+      // It carries no data and a phone needs it before it can claim a code.
     }
     if (qtoken && tokenEqual(qtoken, AUTH_TOKEN)) {
       u.searchParams.delete('token');

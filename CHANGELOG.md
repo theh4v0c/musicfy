@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.88 — 2026-12-14
+
+- **Access from anywhere is a button, not a setting.** Settings → **Access from anywhere**
+  downloads Cloudflare's tunnel client once (pinned release, sha256 verified), runs it with a
+  private config, and takes the public address it prints. The pairing QR uses that address, so
+  a phone on any network scans one code and is in. Nothing to install, no account, no router.
+  - `GET /api/remote`, `POST /api/remote/enable|disable`. The child is killed with the server;
+    the address is new on each start (quick tunnel, no uptime guarantee). A named tunnel on your
+    own domain can still be used through **Public address**.
+  - Security: with the tunnel on and no `MUSICFY_TOKEN`, only loopback is open; every other
+    request needs a paired device. The shell files stay public so a phone can load the page and
+    claim its code, and an unpaired phone gets a single screen explaining the scan instead of an
+    empty app.
+  - Fixed on the way: a host that already runs a named tunnel (`/etc/cloudflared/config.yml`
+    ending in `http_status:404`) made the quick tunnel answer 404 for everything, because the
+    client loads that file even with `--url`; the child now gets its own config. Also fixed:
+    `/app.js` was 401 for unpaired visitors, and non-token installs redirected phones to a
+    password page that cannot work.
+  - Verified end to end through a real tunnel: health 200, unpaired phone sees the explanation,
+    the QR link claims the code and lands on the library with `/api/tracks` 200.
+
 ## 0.8.87 — 2026-12-14
 
 - **Pairing works from anywhere through an address you can reach.** Settings → Pair a device
