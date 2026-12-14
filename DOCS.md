@@ -793,6 +793,31 @@ On macOS the media keys drive playback through the menu (`MediaPlayPause`, `Medi
 `MediaPreviousTrack`); Windows and Linux get the same items in the Playback menu. `Cmd+,` is the
 platform convention for Settings and sits in the app menu on macOS, in File elsewhere.
 
+## Pairing from outside the house
+
+The QR carries whatever origin the request arrived on, unless **Settings → Pair a device →
+Public address** is set, in which case that address is used. That is the whole mechanism: give
+the server an address a phone can reach from anywhere, and pairing works there.
+
+Three ways to get one, none of which the app can install for you:
+
+- **Tailscale** (no ports, no DNS): install it on the host and on the phone, then use
+  `http://<machine>.<tailnet>.ts.net:8710` as the public address. Works from any network.
+- **Cloudflare Tunnel**: `cloudflared tunnel --url http://127.0.0.1:8710` prints a temporary
+  `https://…trycloudflare.com` address; a named tunnel with your own hostname is the stable
+  version. Use the hostname as the public address.
+- **Your own VPS**: an SSH reverse tunnel plus a reverse proxy on the VPS, with the hostname as
+  the public address.
+
+Whatever the route, two rules apply: set `MUSICFY_TOKEN` before the server is reachable from
+the internet, and use HTTPS (a tunnel or proxy ends TLS for you). A paired device is a full
+client of the library, so revoke the ones you no longer carry. Revoking deletes the device row
+and its token hash; the list holds only devices that still have access.
+
+The desktop app binds `127.0.0.1`, so a tunnel running on that machine reaches it. A server on
+another machine (a Pi, a NAS) needs `MUSICFY_BIND=0.0.0.0` for the tunnel to reach it from
+outside that host.
+
 ## Pairing a device
 
 Settings → **Pair a device** asks the server for a code: a 24-character secret plus an 8-character

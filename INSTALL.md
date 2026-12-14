@@ -348,6 +348,23 @@ commands are the same on Linux.
 
 ---
 
+## 4.9 Reaching it from outside the house
+
+Pairing and browsing work from anywhere once the server has an address that resolves there.
+The app does not open ports or run a relay; pick one of these:
+
+**Tailscale** (simplest, no domain): install Tailscale on the server and on the phone, sign in
+to the same tailnet, then use `http://<machine>.<tailnet>.ts.net:8710` as the public address in
+Settings → Pair a device.
+
+**Cloudflare Tunnel** (your own hostname): install `cloudflared`, run a named tunnel pointing at
+`http://127.0.0.1:8710`, and put the hostname in the same field.
+
+**Your own VPS**: an SSH reverse tunnel from the server plus a reverse proxy on the VPS.
+
+Set `MUSICFY_TOKEN` before the server is reachable from the internet. With a token set, a paired
+device counts as authenticated and every other request needs the token or the login page.
+
 ## 5. Windows
 
 MUSICFY runs natively on Windows 10/11 x64 from the source tree. There is no Windows

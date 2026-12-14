@@ -530,6 +530,12 @@
     'is playing': 'está tocando',
     'Choose': 'Escolher',
     'Tap to start playback': 'Toque para iniciar a reprodução',
+    'Public address': 'Endereço público',
+    'The address a phone outside the house uses: a tunnel hostname, a Tailscale name, or your own reverse proxy. The QR is built from it. Leave it empty to pair on the local network.':
+      'O endereço que um celular fora de casa usa: um hostname de túnel, um nome do Tailscale ou seu próprio proxy reverso. O QR é montado a partir dele. Deixe vazio para parear na rede local.',
+    'Save address': 'Salvar endereço',
+    'Saved. A new code will use this address.': 'Salvo. Um novo código vai usar este endereço.',
+    'Public address saved': 'Endereço público salvo',
     'Keyboard shortcuts': 'Atalhos do teclado',
     'Add a music folder': 'Adicionar uma pasta de músicas',
     'This list': 'Esta lista',

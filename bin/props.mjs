@@ -398,10 +398,27 @@ test('pairing: one code, one claim, revocable', { skip }, async () => {
   const list = (await get(core.base, '/api/devices')).body;
   const dev = list.find((d) => d.id === body.device.id);
   assert.ok(dev, 'the device is listed');
-  assert.equal(dev.revoked, false);
+  assert.equal(dev.name, 'Pixel');
 
   const del = await fetch(`${core.base}/api/devices/${dev.id}`, { method: 'DELETE' });
   assert.equal(del.status, 200);
   const after = (await get(core.base, '/api/devices')).body.find((d) => d.id === dev.id);
-  assert.equal(after.revoked, true, 'revocation is recorded');
+  assert.equal(after, undefined, 'a revoked device is gone, not archived');
+});
+
+test('pairing: a public address is what the QR carries, and is validated', { skip }, async () => {
+  const set = (body) => fetch(`${core.base}/api/settings`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const bad = await set({ public_url: 'music.example.com' });
+  assert.equal(bad.status, 400, 'an address without a scheme is refused');
+
+  const ok = await set({ public_url: 'https://music.example.com/' });
+  assert.equal(ok.status, 200);
+  const issued = await fetch(`${core.base}/api/pair/code`, { method: 'POST' }).then((r) => r.json());
+  assert.match(issued.url, /^https:\/\/music\.example\.com\/pair\?c=/, `the QR uses the public address (${issued.url})`);
+
+  await set({ public_url: '' });
+  const local = await fetch(`${core.base}/api/pair/code`, { method: 'POST' }).then((r) => r.json());
+  assert.match(local.url, /^http:\/\/127\.0\.0\.1:/, 'empty falls back to the host of the request');
 });

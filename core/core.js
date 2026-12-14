@@ -1673,6 +1673,8 @@ db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)'
 db.exec(`CREATE TABLE IF NOT EXISTS devices (
   id TEXT PRIMARY KEY, name TEXT, token_hash TEXT UNIQUE, created_at INTEGER,
   last_seen INTEGER, revoked INTEGER DEFAULT 0)`);
+// rows revoked by an older build are history nobody asked for
+try { db.prepare('DELETE FROM devices WHERE revoked=1').run(); } catch {}
 function setting(key, fallback) {
   const r = db.prepare('SELECT value FROM settings WHERE key=?').get(key);
   return r ? r.value : fallback;
@@ -2733,8 +2735,8 @@ function deviceFromReq(req, { touch = true } = {}) {
     try { token = m ? decodeURIComponent(m[1]) : ''; } catch { token = m ? m[1] : ''; }
     if (!token) token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!token || token.length < 20) return null;
-    const row = db.prepare('SELECT id, name, revoked FROM devices WHERE token_hash=?').get(pair.hash(token));
-    if (!row || Number(row.revoked)) return null;
+    const row = db.prepare('SELECT id, name FROM devices WHERE token_hash=?').get(pair.hash(token));
+    if (!row) return null;
     if (touch) {
       const now2 = Math.floor(Date.now() / 1000);
       db.prepare('UPDATE devices SET last_seen=? WHERE id=? AND (last_seen IS NULL OR last_seen < ?)').run(now2, row.id, now2 - 60);
@@ -4165,6 +4167,14 @@ const server = http.createServer(async (req, res) => {
           if (b.onboarding_done !== undefined) s.onboarding_done = b.onboarding_done === true;
           if (b.onboarding_step !== undefined) s.onboarding_step = Math.min(9, Math.max(0, Number(b.onboarding_step) || 0));
           // a storefront is two letters or empty (empty follows the geocoded country)
+          // the address a phone outside the house uses; the pairing QR is built from it
+          if (b.public_url !== undefined) {
+            const raw = String(b.public_url || '').trim().replace(/\/+$/, '');
+            if (!raw) delete s.public_url;
+            else if (!/^https?:\/\/[^\s/]+(?:\/.*)?$/i.test(raw)) {
+              return json(res, 400, { error: 'the public address must start with http:// or https://' });
+            } else s.public_url = raw;
+          }
           if (b.storefront_country !== undefined) {            const cc = storefront.code(b.storefront_country);
             if (!cc) delete s.storefront_country;
             else s.storefront_country = cc;
@@ -5543,9 +5553,15 @@ const server = http.createServer(async (req, res) => {
       pairCode = pair.issue();
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || `127.0.0.1:${PORT}`).split(',')[0].trim();
       const proto = isSecure(req) ? 'https' : 'http';
+      // a phone outside the house can only use an address that resolves there: a tunnel
+      // hostname, a tailnet name, a reverse proxy. When one is configured it wins over the
+      // host this request happened to arrive on.
+      let pub = '';
+      try { pub = String(JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')).public_url || '').replace(/\/+$/, '').trim(); } catch {}
+      const origin = /^https?:\/\//i.test(pub) ? pub : `${proto}://${host}`;
       return json(res, 200, {
         secret: pairCode.secret, code: pairCode.code, expiresAt: pairCode.expiresAt,
-        url: `${proto}://${host}/pair?c=${encodeURIComponent(pairCode.secret)}`,
+        url: `${origin}/pair?c=${encodeURIComponent(pairCode.secret)}`, origin,
       });
     }
     if (u.pathname === '/api/pair/code' && req.method === 'GET') {
@@ -5573,12 +5589,15 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, device: { id, name } }));
     }
     if (u.pathname === '/api/devices' && req.method === 'GET') {
-      const rows = db.prepare('SELECT id, name, created_at, last_seen, revoked FROM devices ORDER BY created_at DESC LIMIT 100').all();
-      return json(res, 200, rows.map((r) => ({ ...r, revoked: Boolean(r.revoked), current: false })));
+      const rows = db.prepare('SELECT id, name, created_at, last_seen FROM devices ORDER BY created_at DESC LIMIT 100').all();
+      return json(res, 200, rows.map((r) => ({ ...r, current: false })));
     }
     const mDev = u.pathname.match(/^\/api\/devices\/(dev_[a-f0-9]+)$/);
     if (mDev && req.method === 'DELETE') {
-      const r = db.prepare('UPDATE devices SET revoked=1 WHERE id=?').run(mDev[1]);
+      // the row goes. Keeping revoked devices made the list a museum of old phones, and the
+      // only thing revocation owes anyone is that the token stops working, which it does the
+      // moment the hash is gone.
+      const r = db.prepare('DELETE FROM devices WHERE id=?').run(mDev[1]);
       return json(res, r.changes ? 200 : 404, { ok: Boolean(r.changes) });
     }
 

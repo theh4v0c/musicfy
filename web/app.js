@@ -3353,6 +3353,12 @@ async function renderSettings() {
       <section class="set-card set-wide" id="set-pair">
         <h2>${tr('Pair a device')}</h2>
         <p class="set-note">${tr('Open MUSICFY on a phone or tablet and scan one code. Nothing to type, and each device can be revoked here.')}</p>
+        <label>${tr('Public address')}<input id="set-pair-url" placeholder="https://music.example.com" value="${esc((state.settings && state.settings.public_url) || '')}" autocomplete="off" spellcheck="false"></label>
+        <p class="set-note">${tr('The address a phone outside the house uses: a tunnel hostname, a Tailscale name, or your own reverse proxy. The QR is built from it. Leave it empty to pair on the local network.')}</p>
+        <div class="set-row">
+          <button class="btn btn-ghost" id="set-pair-save" type="button">${tr('Save address')}</button>
+          <span class="set-note" id="set-pair-url-msg"></span>
+        </div>
         <div class="set-row">
           <button class="btn btn-ghost" id="set-pair-open" type="button">${tr('Pair a device')}</button>
           <span class="set-note" id="set-pair-msg"></span>
@@ -3668,10 +3674,10 @@ async function renderSettings() {
       if (min < 90) return `${min} ${tr('minutes ago')}`;
       return new Date(Number(ts) * 1000).toLocaleDateString(LOC());
     };
-    host.innerHTML = rows.map((d) => `<div class="dev-row${d.revoked ? ' is-revoked' : ''}">
+    host.innerHTML = rows.map((d) => `<div class="dev-row">
         <span class="dev-name">${esc(d.name || tr('Device'))}</span>
         <span class="dev-when">${esc(when(d.last_seen))}</span>
-        ${d.revoked ? `<span class="dev-rev">${tr('revoked')}</span>` : `<button class="btn btn-ghost" type="button" data-revoke="${esc(d.id)}">${tr('Revoke')}</button>`}
+        <button class="btn btn-ghost" type="button" data-revoke="${esc(d.id)}">${tr('Revoke')}</button>
       </div>`).join('');
     host.querySelectorAll('[data-revoke]').forEach((b) => {
       b.onclick = async () => {
@@ -3686,6 +3692,22 @@ async function renderSettings() {
 
   const pairOpen = document.getElementById('set-pair-open');
   if (pairOpen) pairOpen.onclick = () => openPairDialog().then(paintDevices).catch(() => toast(tr('Could not create a code'), 5000));
+
+  const pairSave = document.getElementById('set-pair-save');
+  if (pairSave) pairSave.onclick = async () => {
+    const input = document.getElementById('set-pair-url');
+    const msg = document.getElementById('set-pair-url-msg');
+    const value = (input.value || '').trim();
+    pairSave.disabled = true;
+    try {
+      const r = await api('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ public_url: value }) });
+      state.settings = { ...(state.settings || {}), public_url: (r && r.settings && r.settings.public_url) || value };
+      if (msg) { msg.dataset.tone = 'ok'; msg.textContent = tr('Saved. A new code will use this address.'); }
+      toast(tr('Public address saved'), 4000);
+    } catch (e) {
+      if (msg) { msg.dataset.tone = 'bad'; msg.textContent = (e && e.message) || tr('Could not save'); }
+    } finally { pairSave.disabled = false; }
+  };
 
   const appConnect = document.getElementById('set-app-connect');
   if (appConnect && window.musicfyDesktop && window.musicfyDesktop.connect) {

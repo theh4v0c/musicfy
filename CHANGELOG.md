@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.87 — 2026-12-14
+
+- **Pairing works from anywhere through an address you can reach.** Settings → Pair a device
+  gained **Public address**: the QR is built from it instead of the host the request happened
+  to arrive on, so a Tailscale name, a Cloudflare Tunnel hostname or your own reverse proxy is
+  what the phone scans. Empty keeps the local-network behaviour. The address is validated on
+  save (scheme required, trailing slash trimmed).
+  - DOCS and INSTALL describe the three routes (Tailscale, Cloudflare Tunnel, own VPS) and the
+    two rules that apply to all of them: `MUSICFY_TOKEN` before it is reachable, HTTPS through
+    the tunnel.
+- **Revoking a device deletes it.** The list was keeping revoked devices as history; it now
+  removes the row and the token hash, so it holds only devices that still have access. Rows
+  left revoked by an older build are dropped at startup. Tests updated: after DELETE the id is
+  absent, and a public address changes the QR while an invalid one is refused with `400`.
+
 ## 0.8.86 — 2026-12-14
 
 - **Keyboard shortcuts, in the menu and in the page.** `Cmd/Ctrl ,` opens Settings (app menu on
