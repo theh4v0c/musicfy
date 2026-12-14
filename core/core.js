@@ -2720,6 +2720,21 @@ function readFormBody(req, limit = 4096) {
 function authCookie(token, secure) {
   return `mf_auth=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${secure ? '; Secure' : ''}`;
 }
+/* A private address is the house, not the internet: 10/8, 172.16/12, 192.168/16, fc00::/7,
+ * fe80::/10, 127/8. A request that arrives through a tunnel is loopback on the socket but
+ * carries x-forwarded-for, so it is never treated as local. */
+function isPrivateAddress(addr) {
+  const a = String(addr || '').replace(/^::ffff:/, '');
+  if (/^127\./.test(a) || a === '::1') return true;
+  if (/^10\./.test(a)) return true;
+  if (/^192\.168\./.test(a)) return true;
+  const m = a.match(/^172\.(\d+)\./);
+  if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
+  if (/^f[cd][0-9a-f]{2}:/i.test(a)) return true;
+  if (/^fe[89ab][0-9a-f]:/i.test(a)) return true;
+  return false;
+}
+
 function isSecure(req) {
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   return Boolean(req.socket.encrypted) || proto === 'https';
@@ -2803,9 +2818,13 @@ const server = http.createServer(async (req, res) => {
     /* With a token, the token is the credential. Without one, a tunnel is still a door to the
      * internet: loopback (this machine) stays open, everything arriving through the tunnel
      * must be a paired device. */
+    /* The house keeps working without pairing; only the internet needs a paired device. The
+     * Mac app talking to the Pi over the LAN is the house, and enabling a tunnel used to lock
+     * it out with "this device is not paired". */
+    const lan = !req.headers['x-forwarded-for'] && isPrivateAddress(req.socket.remoteAddress);
     const authed = (AUTH_TOKEN
       ? ((cookieToken && tokenEqual(cookieToken, AUTH_TOKEN)) || tokenEqual(bearer, AUTH_TOKEN) || tokenEqual(qtoken, AUTH_TOKEN))
-      : localRequest(req))
+      : (localRequest(req) || lan))
       || Boolean(deviceFromReq(req));
     // a phone that just scanned a code has no credential yet: these two paths are the way in
     // health is how any client decides the server is up; it carries no data

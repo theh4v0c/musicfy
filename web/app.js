@@ -8040,7 +8040,15 @@ function showUnpairedScreen() {
     </div>`;
   document.body.appendChild(d);
 }
-fetch('/api/settings', { cache: 'no-store' }).then((r) => { if (r.status === 401) showUnpairedScreen(); }).catch(() => {});
+fetch('/api/settings', { cache: 'no-store' }).then((r) => {
+  if (r.status !== 401) return;
+  // a token install has a password page; only a pairing install explains a QR
+  if ((r.headers.get('x-musicfy-auth') || '') === 'token') {
+    location.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+    return;
+  }
+  showUnpairedScreen();
+}).catch(() => {});
 
 /* ============ shortcuts ============ */
 /* One list, shown from Help (desktop) or with ? and Cmd/Ctrl+/. The menu carries the same

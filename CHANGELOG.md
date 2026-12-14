@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.90 — 2026-12-14
+
+- **Turning on "Access from anywhere" no longer locks out the house.** With the tunnel up and no
+  password, every request not from loopback needed a paired device, which included the Mac app
+  talking to the Pi over the LAN: it dropped to the "this device is not paired" screen the
+  moment the tunnel started. A private address (10/8, 172.16/12, 192.168/16, ULA, link-local) is
+  now treated as the house and stays open; only traffic arriving through the tunnel (loopback on
+  the socket, `x-forwarded-for` set) needs a paired device.
+- The "not paired" screen no longer appears on a password install: the boot probe reads
+  `x-musicfy-auth` and sends the window to `/login` instead of explaining a QR the install does
+  not use.
+
 ## 0.8.89 — 2026-12-14
 
 - **"unauthorized" is now a screen, not a toast.** Any refused credential says which door the
