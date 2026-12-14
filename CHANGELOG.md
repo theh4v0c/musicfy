@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.84 — 2026-12-14
+
+- **A real Windows installer.** `desktop/win/install.nsi` wraps the staged Electron tree in a
+  per-user NSIS installer: no admin prompt, `%LOCALAPPDATA%\Programs\MUSICFY`, Start Menu entry,
+  uninstaller, and it opens the app when it finishes. Built and tested on Windows 10 19045:
+  silent install (`/S`) returns 0, the app boots (four Electron processes), the bundled
+  `ffmpeg`/`ffprobe`/`yt-dlp` are in `resources\bin`, and the uninstaller removes the tree.
+  A portable `.zip` of the same folder is published beside it.
+- README and INSTALL now point at the installer first, with the from-source route as an
+  alternative and the SmartScreen note for an unsigned build.
+
 ## 0.8.83 — 2026-12-10
 
 - **The interface follows the operating system's language, not just its first entry.**

@@ -111,13 +111,15 @@ for the package names.
 
 ### Windows
 
-Windows 10/11 on x64 runs from source today: Node.js 22+, ffmpeg, ffprobe and `yt-dlp.exe`,
-then `node core/core.js`. Step by step: [Windows in INSTALL.md](INSTALL.md#5-windows).
+Download **MUSICFY-<version>-windows-x64-setup.exe** from the
+[latest release](https://github.com/theh4v0c/musicfy/releases/latest) and run it. It installs
+for the current user under `%LOCALAPPDATA%\Programs\MUSICFY`, with no admin prompt, and adds
+a Start Menu entry. A portable `.zip` of the same tree is published beside it.
 
-There is no Windows installer or desktop app published yet, and BPM/key analysis needs a
-Python environment that the steps do not install; the interface says so in Prep. Everything
-else runs: library, playlists, downloads, streaming, covers, ZIP export and the remote.
-Docker Desktop and WSL2 remain supported alternatives.
+Windows 10/11 x64. BPM/key analysis needs a Python environment that the installer does not
+include; Prep says so and hides the button. Library, playlists, downloads, streaming, covers,
+ZIP export and the remote all work. From source, or with Docker and WSL2, see
+[Windows in INSTALL.md](INSTALL.md#5-windows).
 
 ### Install with an agent
 

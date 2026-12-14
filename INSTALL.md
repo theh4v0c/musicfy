@@ -355,7 +355,20 @@ installer or desktop app published yet, and BPM/key analysis needs a Python envi
 these steps do not install (Prep says "not installed" and hides the button). Everything else
 works: library, playlists, downloads, streaming, covers, ZIP export and remote control.
 
-### Windows option A: native (preview)
+### Windows option A: the installer
+
+1. Download **MUSICFY-<version>-windows-x64-setup.exe** from
+   <https://github.com/theh4v0c/musicfy/releases/latest>.
+2. Run it. It installs under `%LOCALAPPDATA%\Programs\MUSICFY` for the current user, with no
+   administrator prompt, and offers to open the app when it finishes.
+3. Your library and database live in `%APPDATA%\MUSICFY`.
+
+Windows may show "Windows protected your PC" because the installer is not code signed yet:
+**More info** then **Run anyway**.
+
+BPM/key analysis is not included: Prep reports that it is not installed and hides the button.
+
+### Windows option A2: from source
 
 You need **Node.js 22 or newer** (x64), **ffmpeg**, **ffprobe** and **yt-dlp**.
 
