@@ -1317,6 +1317,7 @@ if (process.platform === 'win32') {
 
 const { zipStream } = require('./zipstream');
 const pair = require('./pair');
+const tunnel = require('./tunnel');
 
 // 3. ladder results are expensive and rarely change inside a few minutes
 const LADDER_TTL = Number(process.env.MUSICFY_LADDER_TTL || 5 * 60 * 1000);
@@ -2747,6 +2748,7 @@ function deviceFromReq(req, { touch = true } = {}) {
 
 // the pairing secret: one live code at a time, five minutes, single use
 let pairCode = null;
+let remote = tunnel.info();   // an address the phone can reach from anywhere
 const claimBuckets = new Map();
 function claimAllowed(req) {
   const ip = String(req.socket.remoteAddress || 'unknown');
@@ -2791,14 +2793,19 @@ const server = http.createServer(async (req, res) => {
     : fn);
 
   // --- optional shared-secret auth (inert unless MUSICFY_TOKEN is set) ---
-  if (AUTH_TOKEN) {
+  if (AUTH_TOKEN || remote.enabled) {
     const cookie = (req.headers.cookie || '').match(/(?:^|;\s*)mf_auth=([^;]+)/);
     let cookieToken = '';
     try { cookieToken = cookie ? decodeURIComponent(cookie[1]) : ''; } catch { cookieToken = cookie ? cookie[1] : ''; }
     const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const qtoken = u.searchParams.get('token') || '';
     const next = safeNext(u.searchParams.get('next') || (req.method === 'GET' ? u.pathname : '/'));
-    const authed = (cookieToken && tokenEqual(cookieToken, AUTH_TOKEN)) || tokenEqual(bearer, AUTH_TOKEN) || tokenEqual(qtoken, AUTH_TOKEN)
+    /* With a token, the token is the credential. Without one, a tunnel is still a door to the
+     * internet: loopback (this machine) stays open, everything arriving through the tunnel
+     * must be a paired device. */
+    const authed = (AUTH_TOKEN
+      ? ((cookieToken && tokenEqual(cookieToken, AUTH_TOKEN)) || tokenEqual(bearer, AUTH_TOKEN) || tokenEqual(qtoken, AUTH_TOKEN))
+      : localRequest(req))
       || Boolean(deviceFromReq(req));
     // a phone that just scanned a code has no credential yet: these two paths are the way in
     const openPath = u.pathname === '/api/pair/claim' || u.pathname === '/pair';
@@ -2830,6 +2837,12 @@ const server = http.createServer(async (req, res) => {
 
     if (!authed && !openPath) {
       if (u.pathname.startsWith('/api/')) return json(res, 401, { error: 'unauthorized' });
+      if (!AUTH_TOKEN && req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {
+        // no password exists on this install: the way in is the pairing code, and the page
+        // has to say that in the language a phone will read
+        res.writeHead(401, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>MUSICFY</title><body style="font:16px system-ui;background:#0b0b0d;color:#eee;padding:40px 20px"><h1 style="font-size:20px">This device is not paired</h1><p>Open MUSICFY on the computer that serves the library, go to <b>Settings → Pair a device</b>, and scan the code.</p></body>`);
+      }
       if (req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {
         const back = safeNext(u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : ''));
         res.writeHead(302, { location: `/login?next=${encodeURIComponent(back)}`, 'cache-control': 'no-store' });
@@ -5547,6 +5560,28 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { seq: remoteControl.seq, commands: remoteControl.cmds.filter((c) => c.seq > since) });
     }
 
+    // ---------- access from anywhere ----------
+    if (u.pathname === '/api/remote' && req.method === 'GET') return json(res, 200, remote);
+    if (u.pathname === '/api/remote/enable' && req.method === 'POST') {
+      if (remote.enabled) return json(res, 200, remote);
+      try {
+        const info = await tunnel.start({ port: PORT, home: paths.ROOT, onChange: (i) => { remote = i; } });
+        remote = info;
+        log('tunnel', `public address ${remote.url}`);
+        return json(res, 200, remote);
+      } catch (e) {
+        remote = tunnel.info();
+        log('tunnel', `failed: ${e.message}`);
+        return json(res, 502, { ...remote, error: e.message });
+      }
+    }
+    if (u.pathname === '/api/remote/disable' && req.method === 'POST') {
+      tunnel.stop();
+      remote = tunnel.info();
+      log('tunnel', 'stopped');
+      return json(res, 200, remote);
+    }
+
     // ---------- pairing ----------
     // ask for a code (the owner, from a screen that is already open)
     if (u.pathname === '/api/pair/code' && req.method === 'POST') {
@@ -5558,7 +5593,9 @@ const server = http.createServer(async (req, res) => {
       // host this request happened to arrive on.
       let pub = '';
       try { pub = String(JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')).public_url || '').replace(/\/+$/, '').trim(); } catch {}
-      const origin = /^https?:\/\//i.test(pub) ? pub : `${proto}://${host}`;
+      const origin = (remote.enabled && remote.url)
+        ? remote.url
+        : (/^https?:\/\//i.test(pub) ? pub : `${proto}://${host}`);
       return json(res, 200, {
         secret: pairCode.secret, code: pairCode.code, expiresAt: pairCode.expiresAt,
         url: `${origin}/pair?c=${encodeURIComponent(pairCode.secret)}`, origin,

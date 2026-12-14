@@ -3350,6 +3350,15 @@ async function renderSettings() {
         <div class="set-facts" id="set-device-urls"></div>
         <p class="set-note addr-msg" id="set-device-msg" role="status" aria-live="polite"></p>
       </section>
+      <section class="set-card set-wide" id="set-remote">
+        <h2>${tr('Access from anywhere')}</h2>
+        <p class="set-note">${tr('Runs a Cloudflare tunnel from this machine so a phone on any network can pair. No account, no router setup. The address is new each time it starts, and every device that reaches it must be paired.')}</p>
+        <div class="set-row">
+          <button class="btn btn-ghost" id="set-remote-toggle" type="button">${tr('Turn on')}</button>
+          <span class="set-note" id="set-remote-msg"></span>
+        </div>
+        <p class="set-note" id="set-remote-url"></p>
+      </section>
       <section class="set-card set-wide" id="set-pair">
         <h2>${tr('Pair a device')}</h2>
         <p class="set-note">${tr('Open MUSICFY on a phone or tablet and scan one code. Nothing to type, and each device can be revoked here.')}</p>
@@ -3692,6 +3701,44 @@ async function renderSettings() {
 
   const pairOpen = document.getElementById('set-pair-open');
   if (pairOpen) pairOpen.onclick = () => openPairDialog().then(paintDevices).catch(() => toast(tr('Could not create a code'), 5000));
+
+  /* Access from anywhere: one button. The app fetches the tunnel client, starts it, and the
+   * address it prints is what the QR will carry. */
+  let tunnelOn = false;
+  const paintTunnel = async () => {
+    const btn = document.getElementById('set-remote-toggle');
+    const msg = document.getElementById('set-remote-msg');
+    const urlEl = document.getElementById('set-remote-url');
+    if (!btn) return;
+    const r = await api('/api/remote', { nocache: true }).catch(() => null);
+    tunnelOn = Boolean(r && r.enabled);
+    btn.textContent = tunnelOn ? tr('Turn off') : tr('Turn on');
+    btn.disabled = false;
+    if (msg) { msg.dataset.tone = r && r.error ? 'bad' : ''; msg.textContent = (r && r.error) ? r.error : ''; }
+    if (urlEl) urlEl.textContent = tunnelOn && r.url ? r.url : '';
+    return r;
+  };
+  const tunnelBtn = document.getElementById('set-remote-toggle');
+  if (tunnelBtn) {
+    paintTunnel();
+    tunnelBtn.onclick = async () => {
+      const msg = document.getElementById('set-remote-msg');
+      tunnelBtn.disabled = true;
+      if (tunnelOn) {
+        tunnelBtn.textContent = tr('Turning off…');
+        await api('/api/remote/disable', { method: 'POST' }).catch(() => null);
+        await paintTunnel();
+        return;
+      }
+      // the first run downloads the client, which is not instant
+      tunnelBtn.textContent = tr('Starting…');
+      if (msg) { msg.dataset.tone = ''; msg.textContent = tr('The first run downloads about 40 MB.'); }
+      const r = await api('/api/remote/enable', { method: 'POST', timeout: 120000 }).catch((e) => ({ enabled: false, error: (e && e.message) || 'failed' }));
+      await paintTunnel();
+      if (r && r.enabled) { toast(tr('Ready to pair from anywhere'), 5000); paintDevices(); }
+      else if (msg) { msg.dataset.tone = 'bad'; msg.textContent = (r && r.error) || tr('Could not start the tunnel'); }
+    };
+  }
 
   const pairSave = document.getElementById('set-pair-save');
   if (pairSave) pairSave.onclick = async () => {

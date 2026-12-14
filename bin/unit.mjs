@@ -16,6 +16,7 @@ const YW = require('../core/ytdlp.js');
 const AN = require('../core/analyze.js');
 const FO = require('../core/folder.js');
 const PA = require('../core/pair.js');
+const TU = require('../core/tunnel.js');
 const { execFileSync } = require('node:child_process');
 const A = require('../core/agent.js');
 const G = require('../core/genre.js');
@@ -844,4 +845,17 @@ test('pairing: the code expires, works once, and is never stored raw', async () 
   assert.equal(PA.deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'), 'iPhone');
   assert.equal(PA.deviceName('Mozilla/5.0 (Linux; Android 14; Pixel 8)'), 'Android');
   assert.equal(PA.deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Windows');
+});
+
+/* The tunnel client is pinned and verified; its address is read from a log line, not guessed. */
+test('tunnel: address parsing, pinned assets', async () => {
+  assert.equal(TU.parseUrl('INF |  https://brave-lamp-1234.trycloudflare.com  |'), 'https://brave-lamp-1234.trycloudflare.com');
+  assert.equal(TU.parseUrl('INF Registered tunnel connection connIndex=0'), null);
+  assert.equal(TU.parseUrl(''), null);
+  for (const [p, a] of [['linux', 'x64'], ['linux', 'arm64'], ['darwin', 'arm64'], ['darwin', 'x64'], ['win32', 'x64']]) {
+    const asset = TU.asset(p, a);
+    assert.ok(asset, `${p}-${a} has a binary`);
+    assert.match(asset.sha, /^[a-f0-9]{64}$/, `${p}-${a} is pinned to a hash`);
+  }
+  assert.equal(TU.asset('sunos', 'sparc'), null);
 });
