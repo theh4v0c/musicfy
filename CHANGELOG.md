@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.91 — 2026-12-14
+
+- **Docs catch up with pairing, the tunnel and the auth model.** README gained the "access from
+  anywhere is a button" feature; INSTALL leads with that button and keeps Tailscale, Cloudflare
+  Tunnel and the VPS recipes for a stable hostname.
+- DOCS gained **Who can reach the API**, the table of loopback / private LAN / tunnel access for
+  token and pairing installs, the `x-musicfy-auth` contract, and the rule that static shell files
+  are public while `/api/` is not. The pairing section was stale: it still said revoking sets
+  `revoked=1`; it now says the row and the hash are removed.
+
 ## 0.8.90 — 2026-12-14
 
 - **Turning on "Access from anywhere" no longer locks out the house.** With the tunnel up and no

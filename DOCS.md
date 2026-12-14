@@ -793,6 +793,25 @@ On macOS the media keys drive playback through the menu (`MediaPlayPause`, `Medi
 `MediaPreviousTrack`); Windows and Linux get the same items in the Playback menu. `Cmd+,` is the
 platform convention for Settings and sits in the app menu on macOS, in File elsewhere.
 
+## Who can reach the API
+
+| Install | The machine itself (loopback) | The house (private LAN) | The internet (tunnel) |
+|---|---|---|---|
+| `MUSICFY_TOKEN` set | open | token or paired device | token or paired device |
+| no token, no tunnel | open | open | not reachable |
+| no token, tunnel on | open | open | **paired device only** |
+
+A private address means `10/8`, `172.16/12`, `192.168/16`, ULA (`fc00::/7`) and link-local
+(`fe80::/10`). Tunnel traffic arrives on loopback with `x-forwarded-for`, so it is never counted
+as local. That rule is why turning the tunnel on does not lock out the Mac app talking to the Pi
+across the house.
+
+A refused API call answers `401` with `x-musicfy-auth: token` or `x-musicfy-auth: pair`. The
+client uses it: a token install navigates to `/login`, a pairing install shows the "this device is
+not paired" screen, and other toasts are silenced so one message wins. Static shell files
+(`app.js`, `app.css`, `i18n.js`, `qrcode.js`) are always public: the data is behind `/api/`, and a
+phone needs the page before it can claim a code. `/health` is public too.
+
 ## Access from anywhere (the button)
 
 Settings → **Access from anywhere** does the tunnel itself: it downloads Cloudflare's client
@@ -845,13 +864,13 @@ send a header.
 - `POST /api/pair/code` (authenticated) issues a code; `GET /api/pair/code` reports the live one.
 - `POST /api/pair/claim` is the one open write. It is rate limited per address, refuses an
   expired or used code (`410`), and stores only `sha256(token)` in `devices`.
-- `GET /api/devices` lists id, name, created, last seen, revoked; `DELETE /api/devices/:id` sets
-  `revoked=1`. Every request looks the token up, so revocation applies on the next request, not
-  at the next restart.
+- `GET /api/devices` lists id, name, created and last seen; `DELETE /api/devices/:id` removes
+  the row and its hash. The list holds only devices that still have access, and revocation
+  applies on the next request, not at the next restart.
+- `GET /api/pair/code` reports the live code; the secret itself only leaves the server once, in
+  the response to `POST /api/pair/code`.
 
-A paired device counts as authenticated when `MUSICFY_TOKEN` is set; the claim path and `/pair`
-are the only requests that are exempt from that gate. The code lives in memory: a restart
-invalidates an unused code, never a paired device.
+The code lives in memory: a restart invalidates an unused code, never a paired device.
 
 ## Language
 

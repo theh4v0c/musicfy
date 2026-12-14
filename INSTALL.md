@@ -350,8 +350,11 @@ commands are the same on Linux.
 
 ## 4.9 Reaching it from outside the house
 
-Pairing and browsing work from anywhere once the server has an address that resolves there.
-The app does not open ports or run a relay; pick one of these:
+The easiest route is in the app: **Settings → Access from anywhere**. It downloads Cloudflare's
+client once and shows a public https address; the pairing QR uses it. No account and no router
+setup, but the address is new each time it starts.
+
+If you want a stable hostname, or prefer to manage the tunnel yourself, pick one of these:
 
 **Tailscale** (simplest, no domain): install Tailscale on the server and on the phone, sign in
 to the same tailnet, then use `http://<machine>.<tailnet>.ts.net:8710` as the public address in
