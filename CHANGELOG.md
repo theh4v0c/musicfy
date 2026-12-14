@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.89 — 2026-12-14
+
+- **"unauthorized" is now a screen, not a toast.** Any refused credential says which door the
+  install has (a password or a pairing code) in an `x-musicfy-auth` header. The client acts on
+  it: a token install sends the window to `/login`, a pairing install shows the "this device is
+  not paired" explanation, and every other toast is silenced so one clear message wins.
+  - "Copy link" with no code yet says so instead of copying an empty string.
+  - Found while testing the tunnel: an unauthenticated click on any button produced a stack of
+    red toasts ending in "unauthorized", which told the person nothing.
+
 ## 0.8.88 — 2026-12-14
 
 - **Access from anywhere is a button, not a setting.** Settings → **Access from anywhere**

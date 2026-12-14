@@ -530,6 +530,7 @@
     'is playing': 'está tocando',
     'Choose': 'Escolher',
     'Tap to start playback': 'Toque para iniciar a reprodução',
+    'The code is not ready yet': 'O código ainda não está pronto',
     'This device is not paired': 'Este aparelho não está pareado',
     'On the computer that serves the library, open Settings, choose Pair a device, and scan the code with this phone.':
       'No computador que serve a biblioteca, abra Ajustes, escolha Parear um aparelho e escaneie o código com este celular.',

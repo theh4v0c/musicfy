@@ -2839,7 +2839,12 @@ const server = http.createServer(async (req, res) => {
     if (!authed && !openPath) {
       // The shell is public and the data is not: without this, a phone that scanned a code
       // could not even load app.js to claim it. Only /api/ needs a credential.
-      if (u.pathname.startsWith('/api/')) return json(res, 401, { error: 'unauthorized' });
+      if (u.pathname.startsWith('/api/')) {
+        // tell the client which door this install has, so it can show the password page or the
+        // pairing instructions instead of a toast that says "unauthorized"
+        res.setHeader('x-musicfy-auth', AUTH_TOKEN ? 'token' : 'pair');
+        return json(res, 401, { error: 'unauthorized' });
+      }
       // a token install has a password page; an install paired by QR does not, and sending a
       // phone there showed a password field that can never work
       if (AUTH_TOKEN && req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {

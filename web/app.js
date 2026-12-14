@@ -187,6 +187,19 @@ async function api(p, opts) {
   }
   if (!r.ok) {
     if (cached) return cached.body;       // stale beats broken while offline
+    if (r.status === 401) {
+      // one unauthenticated call is enough: stop the noise and show the way in
+      state.authFailed = true;
+      const mode = r.headers.get('x-musicfy-auth') || '';
+      if (mode === 'token' && !/^\/login/.test(location.pathname)) {
+        location.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+      } else if (mode !== 'token') {
+        showUnpairedScreen();
+      }
+      const err = new Error('unauthorized');
+      err.status = 401;
+      throw err;
+    }
     // "409" tells the person nothing; the body says why (analysis not installed, no audio…)
     let msg = String(r.status);
     try { const j = await r.json(); if (j && j.error) msg = String(j.error); } catch {}
@@ -712,6 +725,9 @@ function patchTrackEverywhere(id, fields) {
 
 /* ============ toasts ============ */
 function toast(msg, ms = 2600) {
+  // once the server has refused a credential, every queued call fails the same way: one screen
+  // explains it, and the toasts stop competing with it
+  if (state.authFailed) return;
   const host = $('toasts');
   // never let a burst of toasts fill the screen
   while (host.children.length >= 4) host.firstElementChild.remove();
@@ -8122,6 +8138,7 @@ function openPairDialog() {
     };
     dlg.querySelector('#pair-refresh').onclick = load;
     dlg.querySelector('#pair-copy').onclick = () => {
+      if (!link) { toast(tr('The code is not ready yet'), 4000); return; }
       try { navigator.clipboard.writeText(link); toast(tr('Link copied'), 3000); }
       catch { toast(link, 8000); }
     };
