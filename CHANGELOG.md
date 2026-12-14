@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.92 — 2026-12-14
+
+- **"Copy link" copies on plain http.** `navigator.clipboard` only exists in a secure context, and
+  this app is served over `http://` on a LAN, where the async API is a silent no-op: the button
+  said nothing and the clipboard stayed empty. A hidden textarea with `execCommand('copy')` is
+  the fallback, used by the pairing dialog and by the network-address buttons. If even that is
+  refused, the link appears in a field already selected, to copy by hand.
+- **Remote and LAN are one panel.** Settings → **Remote & LAN** holds both steps where a person
+  looks for them: *Remote access* with a Start/Stop button and an On/Off chip, and *Pair a
+  device* whose chip shows the tunnel host when remote access is on and "Local network" when it
+  is not. The optional public address moved under a disclosure, and the paired devices sit
+  under the same heading. Verified in the browser: Start → chip shows the tunnel host, Stop →
+  back to Local network; Copy link → "Link copied" on http.
+
 ## 0.8.91 — 2026-12-14
 
 - **Docs catch up with pairing, the tunnel and the auth model.** README gained the "access from

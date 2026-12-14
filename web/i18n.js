@@ -530,6 +530,23 @@
     'is playing': 'está tocando',
     'Choose': 'Escolher',
     'Tap to start playback': 'Toque para iniciar a reprodução',
+    'Remote & LAN': 'Remoto e rede local',
+    'Reach this library from another device: on your network, or through a temporary public address.':
+      'Acesse esta biblioteca de outro aparelho: na sua rede ou por um endereço público temporário.',
+    'Remote access': 'Acesso remoto',
+    'Starts a Cloudflare tunnel with no account and gives the pairing code a public address. The address is new each time, and every outside device must be paired.':
+      'Abre um túnel Cloudflare sem conta e dá ao código de pareamento um endereço público. O endereço muda a cada vez, e todo aparelho de fora precisa estar pareado.',
+    'Start': 'Iniciar',
+    'Stop': 'Parar',
+    'On': 'Ligado',
+    'Off': 'Desligado',
+    'Local network': 'Rede local',
+    'Scan one code on a phone or tablet. Each device can be revoked below.':
+      'Escaneie um código no celular ou tablet. Cada aparelho pode ser revogado abaixo.',
+    'Public address (optional)': 'Endereço público (opcional)',
+    'The address a phone outside the house uses: a tunnel hostname, a Tailscale name, or your own reverse proxy. The QR is built from it when the tunnel is off.':
+      'O endereço que um celular fora de casa usa: um hostname de túnel, um nome do Tailscale ou seu proxy reverso. O QR é montado a partir dele quando o túnel está desligado.',
+    'Copy the selected link': 'Copie o link selecionado',
     'The code is not ready yet': 'O código ainda não está pronto',
     'This device is not paired': 'Este aparelho não está pareado',
     'On the computer that serves the library, open Settings, choose Pair a device, and scan the code with this phone.':

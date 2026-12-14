@@ -2136,3 +2136,17 @@ body.kids #gesture-pill { display: none !important; }
 .unpaired-card { max-width: 380px; text-align: center; }
 .unpaired-card h1 { font-size: 20px; margin: 0 0 10px; }
 .unpaired-card p { color: var(--fg-soft); line-height: 1.5; margin: 0; }
+
+/* the pairing card: one panel, two groups, the state next to each heading */
+.set-group { padding: 14px 0; border-top: 1px solid var(--line); }
+.set-group:first-of-type { border-top: 0; padding-top: 4px; }
+.set-group h3 { display: flex; align-items: center; gap: 10px; font-size: var(--fs-action); margin: 0 0 4px; }
+.set-state { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-mute);
+  border: 1px solid var(--line); border-radius: var(--r-pill); padding: 2px 8px; }
+.set-group .set-row { margin-top: 10px; }
+.set-mono { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+.set-more { margin-top: 10px; }
+.set-more summary { cursor: pointer; color: var(--fg-mute); font-size: 12px; }
+.set-more > * { margin-top: 10px; }
+.pair-manual { width: 100%; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--fg);
+  background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; }

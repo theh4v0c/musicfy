@@ -724,6 +724,33 @@ function patchTrackEverywhere(id, fields) {
 }
 
 /* ============ toasts ============ */
+/* navigator.clipboard exists only in a secure context. This app is served over plain http on a
+ * LAN, where writing to the clipboard is a silent no-op with the async API; the old fallback
+ * only printed the link. A hidden textarea and execCommand still copy there. */
+async function copyText(text) {
+  const value = String(text || '');
+  if (!value) return false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = value;
+    ta.setAttribute('readonly', '');
+    ta.setAttribute('aria-hidden', 'true');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+
 function toast(msg, ms = 2600) {
   // once the server has refused a credential, every queued call fails the same way: one screen
   // explains it, and the toasts stop competing with it
@@ -3367,28 +3394,35 @@ async function renderSettings() {
         <p class="set-note addr-msg" id="set-device-msg" role="status" aria-live="polite"></p>
       </section>
       <section class="set-card set-wide" id="set-remote">
-        <h2>${tr('Access from anywhere')}</h2>
-        <p class="set-note">${tr('Runs a Cloudflare tunnel from this machine so a phone on any network can pair. No account, no router setup. The address is new each time it starts, and every device that reaches it must be paired.')}</p>
-        <div class="set-row">
-          <button class="btn btn-ghost" id="set-remote-toggle" type="button">${tr('Turn on')}</button>
-          <span class="set-note" id="set-remote-msg"></span>
+        <h2>${tr('Remote & LAN')}</h2>
+        <p class="set-note">${tr('Reach this library from another device: on your network, or through a temporary public address.')}</p>
+        <div class="set-group">
+          <h3>${tr('Remote access')} <span class="set-state" id="set-remote-state">${tr('Off')}</span></h3>
+          <p class="set-note">${tr('Starts a Cloudflare tunnel with no account and gives the pairing code a public address. The address is new each time, and every outside device must be paired.')}</p>
+          <div class="set-row">
+            <button class="btn btn-ghost" id="set-remote-toggle" type="button">${tr('Start')}</button>
+            <span class="set-note" id="set-remote-msg"></span>
+          </div>
+          <p class="set-note set-mono" id="set-remote-url"></p>
         </div>
-        <p class="set-note" id="set-remote-url"></p>
-      </section>
-      <section class="set-card set-wide" id="set-pair">
-        <h2>${tr('Pair a device')}</h2>
-        <p class="set-note">${tr('Open MUSICFY on a phone or tablet and scan one code. Nothing to type, and each device can be revoked here.')}</p>
-        <label>${tr('Public address')}<input id="set-pair-url" placeholder="https://music.example.com" value="${esc((state.settings && state.settings.public_url) || '')}" autocomplete="off" spellcheck="false"></label>
-        <p class="set-note">${tr('The address a phone outside the house uses: a tunnel hostname, a Tailscale name, or your own reverse proxy. The QR is built from it. Leave it empty to pair on the local network.')}</p>
-        <div class="set-row">
-          <button class="btn btn-ghost" id="set-pair-save" type="button">${tr('Save address')}</button>
-          <span class="set-note" id="set-pair-url-msg"></span>
+        <div class="set-group">
+          <h3>${tr('Pair a device')} <span class="set-state" id="set-pair-state">${tr('Local network')}</span></h3>
+          <p class="set-note">${tr('Scan one code on a phone or tablet. Each device can be revoked below.')}</p>
+          <div class="set-row">
+            <button class="btn btn-ghost" id="set-pair-open" type="button">${tr('Pair a device')}</button>
+            <span class="set-note" id="set-pair-msg"></span>
+          </div>
+          <details class="set-more">
+            <summary>${tr('Public address (optional)')}</summary>
+            <label>${tr('Public address')}<input id="set-pair-url" placeholder="https://music.example.com" value="${esc((state.settings && state.settings.public_url) || '')}" autocomplete="off" spellcheck="false"></label>
+            <p class="set-note">${tr('The address a phone outside the house uses: a tunnel hostname, a Tailscale name, or your own reverse proxy. The QR is built from it when the tunnel is off.')}</p>
+            <div class="set-row">
+              <button class="btn btn-ghost" id="set-pair-save" type="button">${tr('Save address')}</button>
+              <span class="set-note" id="set-pair-url-msg"></span>
+            </div>
+          </details>
+          <div id="set-devices" class="dev-list"></div>
         </div>
-        <div class="set-row">
-          <button class="btn btn-ghost" id="set-pair-open" type="button">${tr('Pair a device')}</button>
-          <span class="set-note" id="set-pair-msg"></span>
-        </div>
-        <div id="set-devices" class="dev-list"></div>
       </section>
       ${window.musicfyDesktop && window.musicfyDesktop.connect ? `<section class="set-card set-wide" data-tone="acc" id="set-app">
         <h2>This app</h2>
@@ -3670,10 +3704,10 @@ async function renderSettings() {
   if (devCard) {
     const devMsg = document.getElementById('set-device-msg');
     const copyAddr = async (url) => {
-      try {
-        await navigator.clipboard.writeText(url);
+      const ok = await copyText(url);
+      if (ok) {
         if (devMsg) { devMsg.dataset.tone = 'ok'; devMsg.textContent = tr('Copied'); }
-      } catch {
+      } else if (devMsg) {
         if (devMsg) { devMsg.dataset.tone = 'bad'; devMsg.textContent = url; }
       }
       setTimeout(() => { if (devMsg) { devMsg.textContent = ''; devMsg.dataset.tone = ''; } }, 2200);
@@ -3728,8 +3762,16 @@ async function renderSettings() {
     if (!btn) return;
     const r = await api('/api/remote', { nocache: true }).catch(() => null);
     tunnelOn = Boolean(r && r.enabled);
-    btn.textContent = tunnelOn ? tr('Turn off') : tr('Turn on');
+    btn.textContent = tunnelOn ? tr('Stop') : tr('Start');
     btn.disabled = false;
+    const state = document.getElementById('set-remote-state');
+    if (state) state.textContent = tunnelOn ? tr('On') : tr('Off');
+    const pairState = document.getElementById('set-pair-state');
+    if (pairState) {
+      let host = '';
+      try { host = tunnelOn && r.url ? new URL(r.url).host : ''; } catch {}
+      pairState.textContent = host || tr('Local network');
+    }
     if (msg) { msg.dataset.tone = r && r.error ? 'bad' : ''; msg.textContent = (r && r.error) ? r.error : ''; }
     if (urlEl) urlEl.textContent = tunnelOn && r.url ? r.url : '';
     return r;
@@ -8145,10 +8187,24 @@ function openPairDialog() {
       dlg.querySelector('#pair-refresh').onclick = load;
     };
     dlg.querySelector('#pair-refresh').onclick = load;
-    dlg.querySelector('#pair-copy').onclick = () => {
+    dlg.querySelector('#pair-copy').onclick = async () => {
       if (!link) { toast(tr('The code is not ready yet'), 4000); return; }
-      try { navigator.clipboard.writeText(link); toast(tr('Link copied'), 3000); }
-      catch { toast(link, 8000); }
+      const ok = await copyText(link);
+      if (ok) { toast(tr('Link copied'), 3000); return; }
+      // no clipboard at all: put the link in a field already selected, to copy by hand
+      let manual = dlg.querySelector('#pair-manual');
+      if (!manual) {
+        manual = document.createElement('input');
+        manual.id = 'pair-manual';
+        manual.readOnly = true;
+        manual.className = 'pair-manual';
+        manual.setAttribute('spellcheck', 'false');
+        dlg.querySelector('.pair-code').after(manual);
+      }
+      manual.value = link;
+      manual.focus();
+      manual.select();
+      toast(tr('Copy the selected link'), 5000);
     };
     dlg.querySelector('#pair-done').onclick = () => dlg.close();
     dlg.addEventListener('close', () => { if (timer) clearInterval(timer); dlg.remove(); resolve(); });
