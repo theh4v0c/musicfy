@@ -5619,19 +5619,56 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---------- access from anywhere ----------
-    if (u.pathname === '/api/remote' && req.method === 'GET') return json(res, 200, { ...remote, password: Boolean(remotePassword) });
+    if (u.pathname === '/api/remote' && req.method === 'GET') {
+      const set = readSettings();
+      return json(res, 200, { ...remote, password: Boolean(remotePassword), named: Boolean(set.tunnel_token), public_url: set.public_url || '' });
+    }
     if (u.pathname === '/api/remote/enable' && req.method === 'POST') {
       if (remote.enabled) return json(res, 200, remote);
+      const set = readSettings();
+      const token = String(set.tunnel_token || '');
+      const pub = String(set.public_url || '').replace(/\/+$/, '').trim();
+      if (token && !/^https?:\/\//i.test(pub)) return json(res, 400, { error: 'a named tunnel needs the public address too' });
       try {
-        const info = await tunnel.start({ port: PORT, home: paths.ROOT, onChange: (i) => { remote = i; } });
-        remote = info;
-        log('tunnel', `public address ${remote.url}`);
+        const info = await tunnel.start({ port: PORT, home: paths.ROOT, token, onChange: (i) => { remote = i; } });
+        const url = token ? pub : info.url;
+        // Say it is up only when the address actually answers: Cloudflare can print a quick
+        // tunnel name that never resolves, and "On" with a dead link was the failure this app
+        // kept showing.
+        let reachable = false;
+        for (let i = 0; i < 20 && url; i += 1) {
+          try {
+            const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) });
+            if (r.ok) { reachable = true; break; }
+          } catch {}
+          await new Promise((res2) => setTimeout(res2, 2000));
+        }
+        if (!reachable) {
+          tunnel.stop();
+          remote = { ...tunnel.info(), error: 'the tunnel started but the address did not answer; a quick tunnel can take a minute, or Cloudflare refused the name' };
+          log('tunnel', `unreachable ${url}`);
+          return json(res, 502, remote);
+        }
+        remote = { ...info, url, enabled: true };
+        log('tunnel', `public address ${url}`);
         return json(res, 200, remote);
       } catch (e) {
         remote = tunnel.info();
         log('tunnel', `failed: ${e.message}`);
         return json(res, 502, { ...remote, error: e.message });
       }
+    }
+    if (u.pathname === '/api/remote/token' && req.method === 'POST') {
+      const localish = localRequest(req) || (!req.headers['x-forwarded-for'] && isPrivateAddress(req.socket.remoteAddress));
+      if (!localish) return json(res, 403, { error: 'set the token from this machine or the local network' });
+      let b = {};
+      try { b = JSON.parse(await readBody(req) || '{}'); } catch {}
+      const set = readSettings();
+      const tok = String(b.token || '').trim();
+      if (tok) set.tunnel_token = tok; else delete set.tunnel_token;
+      try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(set, null, 2)); }
+      catch (e) { return serverError(res, e, 'token'); }
+      return json(res, 200, { named: Boolean(tok) });
     }
     if (u.pathname === '/api/remote/password' && req.method === 'POST') {
       const localish = localRequest(req) || (!req.headers['x-forwarded-for'] && isPrivateAddress(req.socket.remoteAddress));

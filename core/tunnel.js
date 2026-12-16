@@ -90,10 +90,30 @@ async function ensureBinary(home) {
 let state = { wanted: false, enabled: false, url: '', error: null, since: 0, proc: null };
 const info = () => ({ enabled: state.enabled, url: state.url, error: state.error, since: state.since, version: VERSION });
 
-function start({ port, home, onChange }) {
+function start({ port, home, token = '', onChange }) {
   state.wanted = true;
   state.error = null;
   return ensureBinary(home).then((bin) => new Promise((resolve, reject) => {
+    /* A named tunnel needs only its token: the hostname and the ingress live in the Cloudflare
+     * dashboard, so the address is stable and a device keeps its cookie across restarts. */
+    const named = String(token || '').trim();
+    if (named) {
+      const child = spawn(bin, ['tunnel', '--no-autoupdate', 'run', '--token', named], { stdio: ['ignore', 'pipe', 'pipe'] });
+      state.proc = child;
+      // no address is printed in this mode; the caller supplies the public hostname
+      const timer = setTimeout(() => { if (state.proc === child) resolve(info()); }, 8000);
+      child.on('exit', (code) => {
+        clearTimeout(timer);
+        state.proc = null;
+        state.enabled = false;
+        state.error = `the tunnel exited (${code})`;
+        state.wanted = false;
+        onChange && onChange(info());
+      });
+      state.enabled = true;
+      state.since = Date.now();
+      return resolve(info());
+    }
     /* A machine may already run a named tunnel for something else: /etc/cloudflared/config.yml
      * on the reference host routes ssh/portainer hostnames and ends in http_status:404. Starting
      * the client with only --url still loads that file, so the quick tunnel answered 404 for

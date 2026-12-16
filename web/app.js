@@ -3440,6 +3440,12 @@ async function renderSettings() {
               <button class="btn btn-ghost" id="set-pair-save" type="button">${tr('Save address')}</button>
               <span class="set-note" id="set-pair-url-msg"></span>
             </div>
+            <label>${tr('Named tunnel token (optional)')}<input id="set-tunnel-token" type="password" autocomplete="off" spellcheck="false" placeholder="${tr('from the Cloudflare dashboard')}"></label>
+            <p class="set-note">${tr('With a token and the address above, Start runs your own named tunnel: the hostname never changes, so a paired phone keeps working after a restart.')}</p>
+            <div class="set-row">
+              <button class="btn btn-ghost" id="set-token-save" type="button">${tr('Save token')}</button>
+              <span class="set-note" id="set-token-msg"></span>
+            </div>
           </details>
           <div id="set-devices" class="dev-list"></div>
         </div>
@@ -3863,6 +3869,23 @@ async function renderSettings() {
     if (!lanUrl) { toast(tr('No local address found'), 4000); return; }
     toast((await copyText(lanUrl)) ? tr('Link copied') : tr('Could not copy'), 3000);
   };
+
+  const tokenSave = document.getElementById('set-token-save');
+  if (tokenSave) {
+    tokenSave.onclick = async () => {
+      const input = document.getElementById('set-tunnel-token');
+      const msg = document.getElementById('set-token-msg');
+      const token = (input.value || '').trim();
+      try {
+        const r = await api('/api/remote/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+        if (msg) { msg.dataset.tone = 'ok'; msg.textContent = r && r.named ? tr('Named tunnel saved') : tr('Token cleared'); }
+        if (input) input.value = '';
+        toast(r && r.named ? tr('Named tunnel saved') : tr('Token cleared'), 4000);
+      } catch (e) {
+        if (msg) { msg.dataset.tone = 'bad'; msg.textContent = (e && e.message) || tr('Could not save the token'); }
+      }
+    };
+  }
 
   const pairSave = document.getElementById('set-pair-save');
   if (pairSave) pairSave.onclick = async () => {

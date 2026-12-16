@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.95 — 2026-12-16
+
+- **"On" now means reachable.** Starting remote access probes `${url}/health` for up to 40 s and
+  reports failure instead of claiming a tunnel that no address answers. On the reference host a
+  quick tunnel printed a name for which Cloudflare never created a DNS record; the panel said On
+  and the link was dead, which is exactly the "can't reach it when I am far" report.
+- **A named tunnel, for an address that does not move.** *Public address (optional)* gained a
+  **Named tunnel token** field. With a token and a hostname, Start runs
+  `cloudflared tunnel run --token …`; the address is the one configured in Cloudflare, stable
+  across restarts, so a paired phone keeps its cookie. A token without a public address is
+  refused with `400` before anything is downloaded.
+- Quick tunnels remain the zero-setup option, with the limits stated in DOCS: new address per
+  start, no uptime guarantee, and names that can fail to resolve.
+
 ## 0.8.94 — 2026-12-14
 
 - **An optional remote password.** Settings → Remote & LAN → **Set password** stores an

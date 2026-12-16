@@ -459,3 +459,22 @@ test('remote: a password signs a browser in, and the QR can be local or remote',
   assert.equal((await state()).password, false, 'clearing removes it');
   await post('/api/settings', { public_url: '' });
 });
+
+test('tunnel: a named tunnel needs its address, and the token is stored', { skip }, async () => {
+  const post = (path, body) => fetch(core.base + path, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}),
+  });
+  const state = async () => (await get(core.base, '/api/remote')).body;
+  assert.equal((await state()).named, false);
+  assert.equal((await post('/api/remote/token', { token: 'cf-tunnel-token' })).status, 200);
+  assert.equal((await state()).named, true, 'the token is recorded, not echoed');
+
+  // a named tunnel without a public address has nowhere to point the QR, and must refuse
+  // before spawning the client (which would download it)
+  const enable = await post('/api/remote/enable', {});
+  assert.equal(enable.status, 400);
+  assert.match(String((await enable.json()).error || ''), /public address/i);
+
+  await post('/api/remote/token', { token: '' });
+  assert.equal((await state()).named, false);
+});

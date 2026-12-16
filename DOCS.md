@@ -825,9 +825,16 @@ Settings → **Access from anywhere** does the tunnel itself: it downloads Cloud
 config, and reads the public `https://….trycloudflare.com` address from its output. The pairing
 QR uses that address while it is up. Nothing to install, no account, no router.
 
-- The address is new every time it starts and the tunnel dies with the server: it is a quick
-  tunnel, with no uptime guarantee. For a stable address use a named tunnel on your own domain
-  and put the hostname in **Public address** instead.
+- **A quick tunnel is not a product.** Its address is new every time it starts, it dies with
+  the server, and Cloudflare can hand back a name that never resolves: observed on the reference
+  host, where the client printed an address for which no DNS record was ever created. The start
+  call therefore **checks `${url}/health` for up to 40 s** and reports failure instead of "On"
+  with a dead link.
+- **A named tunnel is the stable path.** Create one in the Cloudflare dashboard, paste its token
+  under *Public address (optional) → Named tunnel token*, set the public hostname in the field
+  above, then Start. The client runs `cloudflared tunnel run --token …`; the hostname and ingress
+  live in the dashboard, so the address never changes and a paired phone keeps its cookie after
+  a restart. A named tunnel without a public address is refused before anything is spawned.
 - While the tunnel is on, `/api/*` accepts loopback without a credential (this machine) and
   nothing else without a paired device. The shell (`app.js`, `app.css`, icons) stays public so a
   phone can load it and claim a code; a phone that has not paired gets one screen telling it how.
