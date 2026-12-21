@@ -504,3 +504,20 @@ test('metadata: a numeric year is stored as four digits, never "1989.0"', { skip
   assert.equal(db.prepare('SELECT year FROM tracks WHERE id=?').get(track.id).year, '1990');
   db.close();
 });
+
+test('maintenance: repair metadata runs the catalogue pass and reports progress', { skip }, async () => {
+  const start = await fetch(`${core.base}/api/maintenance/repair-catalogue?limit=2`, { method: 'POST' });
+  assert.equal(start.status, 202);
+  const body = await start.json();
+  assert.equal(body.started, true);
+  assert.equal(body.count, 2, 'the limit bounds the pass');
+  const status = (await get(core.base, '/api/maintenance/repair-catalogue')).body;
+  assert.equal(status.total, 2);
+  assert.ok(typeof status.done === 'number');
+  // let the two lookups finish so the next test does not race the job
+  for (let i = 0; i < 40; i += 1) {
+    const s2 = (await get(core.base, '/api/maintenance/repair-catalogue')).body;
+    if (!s2.running) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+});

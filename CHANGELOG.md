@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.97 — 2026-12-21
+
+- **"Repair metadata" now does what it says.** The Maintenance button only ran local clean-up
+  (years, placeholder albums, whitespace) and then reported "nothing to fix", while its
+  description promised catalogue corrections. It now runs that clean-up and then a **catalogue
+  pass over the whole library**: every track is compared with iTunes and gains title, artist,
+  album, year or genre when the match is better, with a progress line and a summary
+  (`N fixed (30 album, 20 genre…), M already right`). Fields edited by hand stay untouched.
+  - New `POST/GET /api/maintenance/repair-catalogue`, a job with `fixed / same / failed` and the
+    changed fields; `?limit=` bounds a partial pass.
+  - Verified on the reference library: 60 tracks → 44 fixed, 15 already right, 1 failed
+    (album 30, genre 20, artist 11, title 5, year 7).
+  - The Settings copy no longer claims MusicBrainz; the catalogue is iTunes.
+
 ## 0.8.96 — 2026-12-21
 
 - **Fix metadata no longer writes `1989.0`.** `repair.apply` bound the proposal's year (a

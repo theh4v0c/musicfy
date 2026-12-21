@@ -3631,14 +3631,14 @@ async function renderSettings() {
         <h2>Maintenance</h2>
         <p class="set-note">Housekeeping for the library itself. Nothing here changes your files unless it says so.</p>
         <div class="set-tools">
-          <button class="btn btn-ghost" id="set-repair" type="button" title="Reads the tags of every file and fills title, artist, album, year and track number from MusicBrainz">Repair metadata</button>
+          <button class="btn btn-ghost" id="set-repair" type="button" title="Compares every track with the catalogue and fills title, artist, album, year and genre. A field you edited by hand is never overwritten">Repair metadata</button>
           <button class="btn btn-ghost" id="set-genres" type="button" title="Asks MusicBrainz for a genre per artist and stores a genre family for recommendations">Fill genres</button>
           <button class="btn btn-ghost" id="set-covers" type="button" title="Downloads album art for albums that have none. Existing covers are kept">Fix covers</button>
           <button class="btn btn-ghost" id="set-dedupe" type="button" title="Removes a duplicate row only when it is the same recording. The audio stays on disk, and a row on one of your playlists is never dropped">Remove duplicates</button>
           <button class="btn btn-ghost" id="set-cache-clear" type="button" title="Drops cover, preview and page caches. No audio file is touched">Clear cache</button>
         </div>
         <ul class="set-list">
-          <li>Repair metadata reads the tags and fills title, artist, album, year and track number from MusicBrainz.</li>
+          <li>Repair metadata compares every track with the catalogue (iTunes) and fills title, artist, album, year and genre when it finds a better match. A field you edited by hand is kept.</li>
           <li>Fill genres tags one genre per artist and a family, which is what picks and Flow use.</li>
           <li>Fix covers fetches album art for albums that have none; existing covers are kept.</li>
           <li>Remove duplicates drops a duplicate row only when it is the same recording; a remix, a live take or another bitrate stays, a row that shares one of your playlists is left alone, and the audio file stays on disk.</li>
@@ -4362,6 +4362,7 @@ async function renderSettings() {
     setRepair.disabled = true;
     maint('Repairing metadata…');
     try {
+      // 1. local normalisation (years, placeholder albums, whitespace), fast
       const r = await api('/api/maintenance/repair', { method: 'POST' });
       let durations = 0;
       try { const d = await api('/api/maintenance/fill-durations', { method: 'POST' }); durations = d.fixed || 0; } catch {}
@@ -4371,12 +4372,39 @@ async function renderSettings() {
       if (r.cleaned_titles) bits.push(`${r.cleaned_titles} media label${r.cleaned_titles === 1 ? '' : 's'} removed from titles`);
       if (r.trimmed) bits.push(`${r.trimmed} trimmed`);
       if (durations) bits.push(`${durations} duration${durations === 1 ? '' : 's'} filled`);
-      maint(bits.length
-        ? `Repair: ${bits.join(' · ')}${r.unknown_artists ? ` · ${r.unknown_artists} still have no artist` : ''}`
-        : `Repair: nothing to fix - years, albums and titles are clean${r.unknown_artists ? `; ${r.unknown_artists} tracks have no artist` : ''}.`,
-        bits.length ? 'ok' : 'muted');
+      if (bits.length) maint(`Clean-up: ${bits.join(' · ')}`, 'ok');
+      // 2. the catalogue pass this button is named after
+      const started = await api('/api/maintenance/repair-catalogue', { method: 'POST' }).catch(() => null);
+      if (!started || !started.count) {
+        maint(bits.length ? `Clean-up: ${bits.join(' · ')}` : 'Nothing to repair: years, albums and titles are already clean.', bits.length ? 'ok' : 'muted');
+        state.allTracks = null; bustCache();
+        setRepair.disabled = false;
+        return;
+      }
+      const pp = progressPill(`Checking ${Number(started.count).toLocaleString(LOC())} tracks against the catalogue…`);
+      const t0 = Date.now();
+      let st = null;
+      while (Date.now() - t0 < 15 * 60 * 1000) {
+        await new Promise((res) => setTimeout(res, 2000));
+        st = await api('/api/maintenance/repair-catalogue', { nocache: true }).catch(() => null);
+        if (!st) break;
+        pp.update(`${Number(st.done).toLocaleString(LOC())} / ${Number(st.total).toLocaleString(LOC())} checked, ${Number(st.fixed).toLocaleString(LOC())} fixed`);
+        if (!st.running) break;
+      }
+      pp.done();
+      if (!st) { maint('Repair: the catalogue pass did not answer', 'bad'); }
+      else {
+        const fixed = Number(st.fixed) || 0;
+        const same = Number(st.same) || 0;
+        const failed = Number(st.failed) || 0;
+        const what = Object.entries(st.fields || {}).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${n} ${k}`).join(', ');
+        maint(fixed
+          ? `Repair: ${fixed.toLocaleString(LOC())} fixed (${what}) · ${same.toLocaleString(LOC())} already right${failed ? ` · ${failed} failed` : ''}`
+          : `Repair: ${same.toLocaleString(LOC())} already right, nothing to change${failed ? ` · ${failed} failed` : ''}`, failed ? 'bad' : 'ok');
+      }
       state.allTracks = null;
       bustCache();
+      try { refreshView(); } catch {}
     } catch (e) { maint(`Repair failed${e.message ? ` (${e.message})` : ''}`, 'bad'); }
     setRepair.disabled = false;
   };

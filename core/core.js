@@ -4950,6 +4950,23 @@ const server = http.createServer(async (req, res) => {
       return { checked, queued };
     }
 
+    // the whole library through the catalogue: this is what the Maintenance button means
+    if (u.pathname === '/api/maintenance/repair-catalogue') {
+      if (req.method === 'GET') {
+        const j = repairJobs.get('library');
+        return json(res, 200, j || { running: false, total: 0, done: 0, fixed: 0, same: 0, failed: 0, fields: {}, changes: [] });
+      }
+      if (req.method === 'POST') {
+        // a limit exists for tests and for a quick partial pass, never for the button
+        const limit = Math.max(1, Math.min(5000, Number(u.searchParams.get('limit')) || 5000));
+        const ids = db.prepare('SELECT id FROM tracks ORDER BY id').all().map((r) => r.id).slice(0, limit);
+        if (!ids.length) return json(res, 200, { started: false, count: 0, note: 'the library is empty' });
+        const r = startRepairJob('library', ids);
+        return json(res, 202, { started: r.started, count: ids.length, job: r.job,
+          note: r.started ? undefined : 'a library repair is already running' });
+      }
+    }
+
     const mPlRepair = u.pathname.match(/^\/api\/playlists\/([^/]+)\/repair$/);
     if (mPlRepair && req.method === 'GET') {
       const j = repairJobs.get(decodeURIComponent(mPlRepair[1]));

@@ -977,6 +977,22 @@ Installing the analyser later is additive: point `MUSICFY_PYTHON` at an interpre
 librosa and restart. The `never` pass fills what has no analysis, and `ANALYSIS_VERSION`
 handles rows written by an older analyser. Nothing else in the app needs to change.
 
+## Repair metadata
+
+The Maintenance button does two things, in order:
+
+1. **Local normalisation** (`POST /api/maintenance/repair`): `2010.0 → 2010`, placeholder albums
+   (`Web`, `Unknown`) cleared, media labels stripped from titles, whitespace trimmed, missing
+   durations filled from the files.
+2. **Catalogue pass** (`POST /api/maintenance/repair-catalogue`, `GET` for progress): every track
+   is compared with the iTunes catalogue and gains title, artist, album, year or genre when the
+   match is better. It runs as a job (`repairJobs 'library'`), reports `fixed / same / failed`
+   and the fields changed, and respects `meta_locked`: a field edited by hand is never
+   overwritten. The pass is bounded by `?limit=` for a partial run.
+
+The copy in Settings used to promise MusicBrainz; the catalogue is iTunes, and the text now says
+so.
+
 ## Metadata values
 
 A year is stored as four digits. `cleanYear` (`core/rowkey.js`) takes `2026.0`, `2026.4` and
