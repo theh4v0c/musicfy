@@ -2,6 +2,7 @@
 // Metadata repair: the catalogue says what the track really is, the model only decides
 // how to present it. Nothing is written without an explicit apply.
 const identity = require('./identity');
+const { cleanYear } = require('./rowkey');
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -47,7 +48,10 @@ function apply(db, trackId, fields) {
   for (const k of allowed) {
     if (fields[k] === undefined) continue;
     sets.push(`${k}=?`);
-    params.push(fields[k] === '' ? null : fields[k]);
+    // A JSON number reaches SQLite as a double, and a TEXT column renders it "1989.0":
+    // that is where the decimal years came from. The year goes through the same four-digit
+    // rule as every other write path.
+    params.push(k === 'year' ? cleanYear(fields[k]) : (fields[k] === '' ? null : fields[k]));
   }
   if (!sets.length) return { changed: 0 };
   // keep the identity key in step with the corrected title and artist. An album or

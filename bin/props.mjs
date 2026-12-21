@@ -478,3 +478,29 @@ test('tunnel: a named tunnel needs its address, and the token is stored', { skip
   await post('/api/remote/token', { token: '' });
   assert.equal((await state()).named, false);
 });
+
+test('metadata: a numeric year is stored as four digits, never "1989.0"', { skip }, async () => {
+  const list = (await get(core.base, '/api/tracks?limit=1')).body;
+  const track = (list.tracks || list)[0];
+  if (!track) return;
+  const apply = (body) => fetch(`${core.base}/api/repair/${track.id}/apply`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  // a JSON number bound straight into the TEXT column became a double: 1989 -> "1989.0"
+  assert.equal((await apply({ year: 1989 })).status, 200);
+  let db = new DatabaseSync(dbPath, { readOnly: true });
+  assert.equal(db.prepare('SELECT year FROM tracks WHERE id=?').get(track.id).year, '1989');
+  db.close();
+  // and a value that already carries the decimal is cleaned on the way in
+  await apply({ year: '1989.0' });
+  db = new DatabaseSync(dbPath, { readOnly: true });
+  assert.equal(db.prepare('SELECT year FROM tracks WHERE id=?').get(track.id).year, '1989');
+  db.close();
+  // the PATCH path normalises too
+  await fetch(`${core.base}/api/tracks/${track.id}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ year: 1990 }),
+  });
+  db = new DatabaseSync(dbPath, { readOnly: true });
+  assert.equal(db.prepare('SELECT year FROM tracks WHERE id=?').get(track.id).year, '1990');
+  db.close();
+});

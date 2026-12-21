@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.96 — 2026-12-21
+
+- **Fix metadata no longer writes `1989.0`.** `repair.apply` bound the proposal's year (a
+  JSON number) straight into the TEXT column; node:sqlite binds it as a double, and SQLite
+  renders a double in a TEXT column with a decimal. The year now goes through the same
+  four-digit rule as every other write path, and `PATCH /api/tracks/:id` normalises a value a
+  prefilled form sends back.
+  - Reproduced end to end: propose `{"year":1989}` → apply → stored `"1989.0"`. After the fix
+    the same call stores `"1989"`.
+  - The 44 rows already affected (the Terrorizer albums among them) were rewritten to four
+    digits: `2012.0 → 2012`, `1989.0 → 1989`, `2006.0 → 2006`.
+  - `bin/props.mjs` asserts both paths store four digits.
+
 ## 0.8.95 — 2026-12-16
 
 - **"On" now means reachable.** Starting remote access probes `${url}/health` for up to 40 s and

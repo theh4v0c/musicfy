@@ -980,8 +980,10 @@ handles rows written by an older analyser. Nothing else in the app needs to chan
 ## Metadata values
 
 A year is stored as four digits. `cleanYear` (`core/rowkey.js`) takes `2026.0`, `2026.4` and
-`2026-01-09` to `2026`, rejects anything outside 1000–3000, and is applied at `upsertTrack`
-and in the bulk edit. The boot repair rewrites rows that already hold a decimal or a date, and
+`2026-01-09` to `2026`, rejects anything outside 1000–3000, and is applied at `upsertTrack`,
+in the bulk edit, in `PATCH /api/tracks/:id` and in `repair.apply` (Fix metadata). The last
+one was missing: a JSON number bound into the TEXT `year` column arrives as a double and
+renders "1989.0". The boot repair rewrites rows that already hold a decimal or a date, and
 `core/tagwrite.js` writes `TDRC` from the same four digits, so a float cannot reach a file.
 
 ## Removing duplicates

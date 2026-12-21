@@ -4053,7 +4053,9 @@ const server = http.createServer(async (req, res) => {
         if (bad) return json(res, 400, { error: bad });
         const fields = {};
         for (const k of ['title', 'artist', 'album', 'year', 'genre', 'genre_family']) {
-          if (b[k] !== undefined) fields[k] = String(b[k] || '').trim() || null;
+          if (b[k] === undefined) continue;
+          // a form that was prefilled with "1989.0" used to write it straight back
+          fields[k] = k === 'year' ? cleanYear(b[k]) : (String(b[k] || '').trim() || null);
         }
         if (!Object.keys(fields).length) return json(res, 400, { error: 'nothing to change' });
         const r = repair.apply(db, id, fields);
